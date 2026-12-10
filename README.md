@@ -1,5 +1,7 @@
 # Plugin Party
 
+**Live prototype:** [https://pluginparty.grok.me/](https://pluginparty.grok.me/)
+
 **Discover and rank your favorite audio plugins with your producer friends.**
 
 Plugin Party is a collaborative web app where music producers rank audio plugins by category using pairwise comparisons — the same idea as [Beli](https://beliapp.com) for restaurants, applied to plugins.

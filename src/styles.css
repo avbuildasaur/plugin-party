@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
+  --font-display: "Syne", "Avenir Next", "Segoe UI", sans-serif;
+  --font-edge: "Barlow", "Avenir Next Condensed", "Arial Narrow", sans-serif;
+  --color-bg: #121722;
+  --color-surface: #1b2230;
+  --color-surface-2: #252d3e;
+  --color-fg: #f4f1ea;
+  --color-muted: #a7b0c2;
+  --color-line: #46506a;
+  --color-lime: #8fd4c8;
+  --color-ink: #12211f;
+  --color-hot: #c4b2e0;
+  --color-hot-ink: #1c1430;
+  --color-tan: #d9c4a4;
+  --color-violet: #b7a4d8;
+  --color-indigo: #717dce;
+}
+
+@utility shard {
+  border-radius: 0;
+}
+
+@utility shard-sm {
+  border-radius: 0;
+}
+
+@utility press {
+  &:active {
+    transform: scale(0.98);
+  }
+}
+
+.cat-btn {
+  transform: skewX(-8deg);
+  transition:
+    transform 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.cat-btn > span {
+  display: inline-block;
+  transform: skewX(8deg);
+}
+
+.cat-btn:hover {
+  transform: skewX(-8deg) scale(1.06);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background: var(--color-bg);
+    color: var(--color-fg);
+  }
+
+  body {
+    min-height: 100dvh;
+    font-family: var(--font-sans);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    letter-spacing: -0.03em;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-indigo);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-tan);
+    color: var(--color-ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .cat-btn,
+  .cat-btn:hover,
+  .cat-btn > span {
+    transform: none !important;
+  }
+}

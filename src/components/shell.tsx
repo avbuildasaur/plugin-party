@@ -1,0 +1,117 @@
+import type { ReactNode } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { AudioLines, Flame, LayoutGrid, Search, Trophy, Users } from "lucide-react";
+import { currentUser, useParty } from "@/lib/store";
+import { cn } from "./ui";
+
+const NAV = [
+  { to: "/", label: "Board", icon: LayoutGrid, exact: true },
+  { to: "/browse", label: "Browse", icon: Search, exact: false },
+  { to: "/feed", label: "Feed", icon: AudioLines, exact: false },
+  { to: "/friends", label: "Friends", icon: Users, exact: false },
+  { to: "/leaderboard", label: "Ranks", icon: Trophy, exact: false },
+  { to: "/streaks", label: "Streak", icon: Flame, exact: false },
+] as const;
+
+function Wordmark() {
+  return (
+    <Link to="/" className="block min-w-0 truncate">
+      <span className="font-display text-xl font-bold tracking-tight text-fg">
+        Plugin<span className="text-lime">Party</span>
+      </span>
+    </Link>
+  );
+}
+
+function UserSwitcher() {
+  const users = useParty((state) => state.users);
+  const currentUserId = useParty((state) => state.currentUserId);
+  const switchUser = useParty((state) => state.switchUser);
+  return (
+    <label className="flex min-w-0 items-center gap-2 text-sm">
+      <span className="shrink-0 text-muted">You are</span>
+      <select
+        aria-label="You are"
+        value={currentUserId}
+        onChange={(event) => switchUser(event.target.value)}
+        className="h-11 min-w-0 border-2 border-line bg-surface px-3 font-semibold text-fg"
+      >
+        {users.map((user) => (
+          <option key={user.id} value={user.id}>
+            {user.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function NavLink({
+  to,
+  label,
+  icon: Icon,
+  exact,
+  compact,
+}: {
+  to: (typeof NAV)[number]["to"];
+  label: string;
+  icon: (typeof NAV)[number]["icon"];
+  exact: boolean;
+  compact?: boolean;
+}) {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const active = exact ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
+  return (
+    <Link
+      to={to}
+      className={cn(
+        "flex items-center gap-2 shard-sm text-sm font-medium transition-colors duration-150",
+        compact ? "h-14 flex-col justify-center gap-1 border-t-2 px-1 text-xs" : "h-11 border-l-2 px-3",
+        active
+          ? "border-indigo bg-surface text-fg"
+          : "border-transparent text-muted hover:text-fg",
+      )}
+    >
+      <Icon className="h-4 w-4" aria-hidden="true" />
+      {label}
+    </Link>
+  );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  const user = useParty(currentUser);
+  return (
+    <div className="min-h-dvh bg-bg text-fg">
+      <div className="mx-auto flex w-full max-w-6xl">
+        <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r-2 border-line px-4 py-6 md:flex">
+          <Wordmark />
+          <p className="mt-1 text-xs text-muted">Discover new plugins</p>
+          <nav className="mt-8 flex flex-col gap-1">
+            {NAV.map((item) => (
+              <NavLink key={item.to} {...item} />
+            ))}
+          </nav>
+          <div className="mt-auto">
+            <p className="mb-2 text-xs text-muted">Signed in as {user.name}</p>
+            <UserSwitcher />
+          </div>
+        </aside>
+        <div className="min-w-0 flex-1">
+          <header className="flex items-center justify-between gap-3 border-b-2 border-line px-4 py-3 md:hidden">
+            <div className="min-w-0">
+              <Wordmark />
+              <p className="text-[11px] text-muted">Discover new plugins</p>
+            </div>
+            <UserSwitcher />
+          </header>
+          <main className="px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">{children}</main>
+        </div>
+      </div>
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden">
+        {NAV.map((item) => (
+          <NavLink key={item.to} {...item} compact />
+        ))}
+      </nav>
+    </div>
+  );
+}

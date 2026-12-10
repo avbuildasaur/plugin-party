@@ -1,0 +1,125 @@
+export const CATEGORIES = [
+  "eq",
+  "compressor",
+  "reverb",
+  "delay",
+  "saturation",
+  "limiter",
+  "utility",
+] as const;
+
+export type Category = (typeof CATEGORIES)[number];
+export type PriceType = "free" | "paid" | "free_tier";
+export type Daw = "logic" | "ableton" | "protools" | "vst" | "au" | "all";
+export type PriceFilter = "all" | "free" | "paid";
+export type Period = "week" | "month" | "all";
+
+export interface Plugin {
+  id: string;
+  name: string;
+  maker: string;
+  category: Category;
+  priceType: PriceType;
+  daw: Daw;
+  /** Public path to a sharp product image. Omitted for plugins added by hand. */
+  image?: string;
+  /** Four short lines: what it is good at, and what it is known for. */
+  summary?: string;
+  /** Product page on the maker's site. */
+  url?: string;
+}
+
+export interface Comparison {
+  opponentId: string;
+  won: boolean;
+  timestamp: number;
+}
+
+export interface RankEntry {
+  pluginId: string;
+  elo: number;
+  rankedAt: number;
+  comparisons: Comparison[];
+}
+
+export interface Streak {
+  current: number;
+  longest: number;
+  lastDate: string | null;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  rankings: Record<Category, RankEntry[]>;
+  streak: Streak;
+  friends: string[];
+}
+
+export interface FeedItem {
+  id: string;
+  userId: string;
+  pluginId: string;
+  category: Category;
+  rank: number;
+  timestamp: number;
+}
+
+export const CATEGORY_LABEL: Record<Category, string> = {
+  eq: "EQ",
+  compressor: "Compressor",
+  reverb: "Reverb",
+  delay: "Delay",
+  saturation: "Saturation",
+  limiter: "Limiter",
+  utility: "Utility",
+};
+
+export const PRICE_LABEL: Record<PriceType, string> = {
+  free: "Free",
+  paid: "Paid",
+  free_tier: "Free tier",
+};
+
+export const DAW_LABEL: Record<Daw, string> = {
+  logic: "Logic",
+  ableton: "Ableton",
+  protools: "Pro Tools",
+  vst: "VST",
+  au: "AU",
+  all: "All DAWs",
+};
+
+export function blankRankings(): Record<Category, RankEntry[]> {
+  return {
+    eq: [],
+    compressor: [],
+    reverb: [],
+    delay: [],
+    saturation: [],
+    limiter: [],
+    utility: [],
+  };
+}
+
+export function isCategory(value: string): value is Category {
+  return (CATEGORIES as readonly string[]).includes(value);
+}
+
+export function pluginLines(plugin: Plugin): string[] {
+  if (plugin.summary?.trim()) {
+    return plugin.summary
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 4);
+  }
+  const kind = CATEGORY_LABEL[plugin.category].toLowerCase();
+  return [
+    `${plugin.name} is a ${kind} from ${plugin.maker}.`,
+    "Added by hand, so there is no researched note yet.",
+    "Rank it against the plugins you already trust here.",
+    "What it is good at is whatever you reach for it to do.",
+  ];
+}

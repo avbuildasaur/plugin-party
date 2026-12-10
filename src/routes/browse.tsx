@@ -1,0 +1,107 @@
+import { useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Shell } from "@/components/shell";
+import { MakerLink, PluginArt, PluginBlurb, PluginMeta, SelectInput, TextInput } from "@/components/ui";
+import { filterCatalog, findStanding } from "@/lib/social";
+import { currentUser, useParty } from "@/lib/store";
+import { CATEGORIES, CATEGORY_LABEL, DAW_LABEL, type Category, type Daw, type PriceFilter } from "@/lib/types";
+
+export const Route = createFileRoute("/browse")({
+  component: BrowsePage,
+});
+
+function BrowsePage() {
+  const plugins = useParty((state) => state.plugins);
+  const user = useParty(currentUser);
+  const [text, setText] = useState("");
+  const [category, setCategory] = useState<Category | "all">("all");
+  const [price, setPrice] = useState<PriceFilter>("all");
+  const [daw, setDaw] = useState<Daw | "any">("any");
+  const results = filterCatalog(plugins, { text, category, price, daw });
+
+  return (
+    <Shell>
+      <div className="mx-auto max-w-5xl">
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Catalog</p>
+        <h1 className="font-display text-4xl font-bold tracking-tight">Browse</h1>
+        <p className="mt-2 max-w-xl text-sm text-muted">
+          Search by name or maker. Filters only change what you see — rankings stay mixed.
+        </p>
+
+        <div className="mt-6 grid gap-3 md:grid-cols-4">
+          <TextInput
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="Search name or maker"
+            aria-label="Search plugins"
+            className="md:col-span-2"
+          />
+          <SelectInput
+            aria-label="Category"
+            value={category}
+            onChange={(event) => setCategory(event.target.value as Category | "all")}
+          >
+            <option value="all">All categories</option>
+            {CATEGORIES.map((item) => (
+              <option key={item} value={item}>
+                {CATEGORY_LABEL[item]}
+              </option>
+            ))}
+          </SelectInput>
+          <SelectInput aria-label="Price" value={price} onChange={(event) => setPrice(event.target.value as PriceFilter)}>
+            <option value="all">All prices</option>
+            <option value="free">Free</option>
+            <option value="paid">Paid</option>
+          </SelectInput>
+          <SelectInput
+            aria-label="DAW"
+            value={daw}
+            onChange={(event) => setDaw(event.target.value as Daw | "any")}
+            className="md:col-span-2"
+          >
+            <option value="any">Any DAW</option>
+            {(Object.keys(DAW_LABEL) as Daw[]).map((item) => (
+              <option key={item} value={item}>
+                {DAW_LABEL[item]}
+              </option>
+            ))}
+          </SelectInput>
+        </div>
+
+        <p className="mt-4 text-sm text-muted">{results.length} plugins</p>
+        {results.length === 0 ? (
+          <p className="mt-6 text-sm text-muted">Nothing matches. Try a maker, or clear a filter.</p>
+        ) : (
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+            {results.map((plugin) => {
+              const standing = findStanding(user, plugins, plugin.id);
+              return (
+                <li key={plugin.id} className="flex h-full flex-col border-2 border-line bg-surface transition-colors duration-150 hover:border-indigo">
+                  <Link
+                    to="/plugin/$pluginId"
+                    params={{ pluginId: plugin.id }}
+                    className="flex flex-1 flex-col gap-3 p-4 pb-0"
+                  >
+                    <PluginArt plugin={plugin} rank={standing?.rank ?? null} className="aspect-video w-full" />
+                    <div>
+                      <p className="font-semibold">{plugin.name}</p>
+                      <p className="text-sm text-muted">{plugin.maker}</p>
+                    </div>
+                    <PluginBlurb plugin={plugin} />
+                    <PluginMeta category={plugin.category} priceType={plugin.priceType} daw={plugin.daw} />
+                    <p className="mt-auto text-sm font-semibold text-tan">
+                      {standing ? `Your rank #${standing.rank}` : "Not ranked yet"}
+                    </p>
+                  </Link>
+                  <div className="px-4 pb-4 pt-3">
+                    <MakerLink plugin={plugin} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </Shell>
+  );
+}

@@ -5,6 +5,7 @@ import { explainRanking } from "@/lib/ranking";
 import { communityElo, findStanding, formatElo, formatMatch, matchScore, rankers } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
 import { CATEGORY_LABEL } from "@/lib/types";
+import { PluginSounds } from "@/components/plugin-sounds";
 
 export const Route = createFileRoute("/plugin/$pluginId")({
   component: PluginPage,
@@ -106,6 +107,8 @@ function PluginPage() {
             </div>
           )}
         </section>
+
+        <PluginSounds pluginId={plugin.id} pluginName={plugin.name} />
 
         <section className="mt-6">
           <h2 className="font-display text-2xl font-bold">Friends</h2>

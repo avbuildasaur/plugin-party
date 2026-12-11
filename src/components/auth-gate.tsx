@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { signInWithMagicLink, signInWithEthereum, signInWithSolana } from '@/lib/supabase-auth';
+import { signInWithMagicLink, signInWithEthereum, signInWithSolana, setDevUser } from '@/lib/supabase-auth';
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const [email, setEmail] = useState('');
@@ -92,6 +92,26 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         </div>
 
         {error && <p className="text-red-400 text-sm">{error}</p>}
+
+        <div className="pt-4 border-t border-gray-800">
+          <p className="text-xs text-gray-500 mb-2">Dev testing</p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setDevUser('ankit')}
+              className="flex-1 bg-yellow-500/20 border border-yellow-500/40 text-yellow-300 py-2.5 rounded font-medium text-sm"
+            >
+              I'm Ankit
+            </button>
+            <button
+              type="button"
+              onClick={() => setDevUser('alexis')}
+              className="flex-1 bg-yellow-500/20 border border-yellow-500/40 text-yellow-300 py-2.5 rounded font-medium text-sm"
+            >
+              I'm Alexis
+            </button>
+          </div>
+        </div>
 
         <p className="text-xs text-gray-500">
           Wallet sign-in uses a secure message signature (SIWE / SIWS). No private keys leave your wallet.

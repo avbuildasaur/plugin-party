@@ -11,6 +11,7 @@ export const Route = createFileRoute("/profile/$userId")({
 function ProfilePage() {
   const { userId } = Route.useParams();
   const users = useParty((state) => state.users);
+  const plugins = useParty((state) => state.plugins);
   const person = users.find((user) => user.id === userId);
 
   const name =
@@ -34,6 +35,26 @@ function ProfilePage() {
           <p className="mt-4 text-sm text-muted">{totalRanked(person)} plugins ranked</p>
         ) : (
           <p className="mt-4 text-sm text-muted">This producer hasn't ranked in the local catalog yet.</p>
+        )}
+
+        {person && (person.followedPlugins ?? []).length > 0 && (
+          <section className="mt-8">
+            <h2 className="font-display text-2xl font-bold">Following</h2>
+            <ul className="mt-3 flex flex-col gap-2">
+              {(person.followedPlugins ?? []).map((id) => {
+                const plugin = plugins.find((entry) => entry.id === id);
+                if (!plugin) return null;
+                return (
+                  <li key={id} className="border-2 border-line bg-surface px-4 py-3">
+                    <Link to="/plugin/$pluginId" params={{ pluginId: plugin.id }} className="font-semibold text-lime">
+                      {plugin.name}
+                    </Link>
+                    <p className="text-xs text-muted">{plugin.maker}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
       </div>
     </Shell>

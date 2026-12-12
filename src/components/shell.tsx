@@ -67,9 +67,7 @@ function NavLink({
       className={cn(
         "flex items-center gap-2 shard-sm text-sm font-medium transition-colors duration-150",
         compact ? "h-14 flex-col justify-center gap-1 border-t-2 px-1 text-xs" : "h-11 border-l-2 px-3",
-        active
-          ? "border-indigo bg-surface text-fg"
-          : "border-transparent text-muted hover:text-fg",
+        active ? "border-indigo bg-surface text-fg" : "border-transparent text-muted hover:text-fg",
       )}
     >
       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -85,7 +83,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="mx-auto flex w-full max-w-6xl">
         <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r-2 border-line px-4 py-6 md:flex">
           <Wordmark />
-          <p className="mt-1 text-xs text-muted">Discover new plugins</p>
+          <p className="mt-1 text-xs text-muted">Discover new plugins with friends</p>
           <nav className="mt-8 flex flex-col gap-1">
             {NAV.map((item) => (
               <NavLink key={item.to} {...item} />
@@ -100,7 +98,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <header className="flex items-center justify-between gap-3 border-b-2 border-line px-4 py-3 md:hidden">
             <div className="min-w-0">
               <Wordmark />
-              <p className="text-[11px] text-muted">Discover new plugins</p>
+              <p className="text-[11px] text-muted">Discover new plugins with friends</p>
             </div>
             <UserSwitcher />
           </header>

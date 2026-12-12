@@ -43,7 +43,7 @@ function PluginPage() {
 
   return (
     <Shell>
-      <div className="mx-auto w-full max-w-5xl">
+      <div className="mx-auto max-w-3xl">
         <Link to="/" className="text-sm font-medium text-muted hover:text-fg">
           Back to board
         </Link>

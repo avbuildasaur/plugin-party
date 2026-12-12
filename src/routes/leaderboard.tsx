@@ -25,7 +25,7 @@ function LeaderboardPage() {
 
   return (
     <Shell>
-      <div className="mx-auto w-full max-w-5xl">
+      <div className="mx-auto max-w-3xl">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Top 20</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">Ranks</h1>
         <p className="mt-2 text-sm text-muted">Producers ordered by how many plugins they've ranked.</p>

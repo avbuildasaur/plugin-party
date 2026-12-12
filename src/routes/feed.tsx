@@ -103,7 +103,7 @@ function FeedPage() {
 
   return (
     <Shell>
-      <div className="mx-auto w-full max-w-5xl">
+      <div className="mx-auto max-w-3xl">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Friends</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">Feed</h1>
         <p className="mt-2 text-sm text-muted">

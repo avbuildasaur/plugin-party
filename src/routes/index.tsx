@@ -32,7 +32,7 @@ function BoardPage() {
 
   return (
     <Shell>
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto w-full max-w-6xl">
         <div className="mb-6 flex items-end justify-between gap-3">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{user.name}'s board</p>
@@ -83,35 +83,41 @@ function BoardPage() {
             </PrimaryButton>
           </div>
         ) : (
-          <ol className="flex flex-col gap-2">
+          <ol className="flex flex-col gap-3">
             {rows.map((row) => (
               <li key={row.plugin.id} className="border-2 border-line bg-surface transition-colors duration-150 hover:border-indigo">
                 <Link
                   to="/plugin/$pluginId"
                   params={{ pluginId: row.plugin.id }}
-                  className="block px-4 pt-4"
+                  className="block p-4"
                 >
-                  <div className="flex items-start gap-3">
-                    <PluginArt plugin={row.plugin} rank={row.rank} className="h-24 w-40" />
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+                    <PluginArt plugin={row.plugin} rank={row.rank} className="h-28 w-full sm:h-32 sm:w-52 lg:h-36 lg:w-56" />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <p className="truncate font-semibold">{row.plugin.name}</p>
+                      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold">{row.plugin.name}</p>
+                          <p className="truncate text-sm text-muted">{row.plugin.maker}</p>
+                        </div>
                         <Pill tone={row.plugin.priceType === "paid" ? "tan" : "lime"}>
                           {row.plugin.priceType === "free" ? "Free" : row.plugin.priceType === "paid" ? "Paid" : "Free tier"}
                         </Pill>
                       </div>
-                      <p className="truncate text-sm text-muted">{row.plugin.maker}</p>
+                      <PluginBlurb plugin={row.plugin} className="mt-3" />
+                      <p className="mt-2 text-sm text-violet">
+                        {explainRanking(row.ranking, (id) => names.get(id) ?? "a plugin")}
+                      </p>
+                    </div>
+                    <div className="shrink-0 lg:w-44 lg:border-l-2 lg:border-line lg:pl-5">
+                      <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Your strength</p>
                       <div className="mt-2">
                         <ScoreMeter elo={row.elo} />
                       </div>
+                      <p className="mt-2 font-display text-2xl font-bold tabular-nums text-lime">#{row.rank}</p>
                     </div>
                   </div>
-                  <PluginBlurb plugin={row.plugin} className="mt-3" />
-                  <p className="mt-2 text-sm text-violet">
-                    {explainRanking(row.ranking, (id) => names.get(id) ?? "a plugin")}
-                  </p>
                 </Link>
-                <div className="px-4 pb-4 pt-3">
+                <div className="px-4 pb-4">
                   <MakerLink plugin={row.plugin} />
                 </div>
               </li>

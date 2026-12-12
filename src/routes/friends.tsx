@@ -32,7 +32,7 @@ function FriendsPage() {
 
   return (
     <Shell>
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto w-full max-w-5xl">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{user.name}</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">Friends</h1>
         <p className="mt-2 max-w-xl text-sm text-muted">

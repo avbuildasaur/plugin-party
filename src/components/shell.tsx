@@ -82,7 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const user = useParty(currentUser);
   return (
     <div className="min-h-dvh bg-bg text-fg">
-      <div className="mx-auto flex w-full max-w-6xl">
+      <div className="mx-auto flex w-full max-w-7xl 2xl:max-w-[1600px]">
         <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r-2 border-line px-4 py-6 md:flex">
           <Wordmark />
           <p className="mt-1 text-xs text-muted">Discover new plugins with friends</p>

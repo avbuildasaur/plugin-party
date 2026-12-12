@@ -21,7 +21,7 @@ function BrowsePage() {
 
   return (
     <Shell>
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto w-full max-w-6xl">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Catalog</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">Browse</h1>
         <p className="mt-2 max-w-xl text-sm text-muted">
@@ -72,7 +72,7 @@ function BrowsePage() {
         {results.length === 0 ? (
           <p className="mt-6 text-sm text-muted">Nothing matches. Try a maker, or clear a filter.</p>
         ) : (
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {results.map((plugin) => {
               const standing = findStanding(user, plugins, plugin.id);
               return (

@@ -20,7 +20,7 @@ function ProfilePage() {
 
   return (
     <Shell>
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto w-full max-w-5xl">
         <Link to="/" className="text-sm font-medium text-muted hover:text-fg">
           Back to board
         </Link>

@@ -6,7 +6,7 @@
 
 Plugin Party is a place for producers and audio engineers to find tools through people they know. Hear what friends are making, keep up with the plugins they use, and learn how those tools actually sound in real sessions.
 
-Ranking is still here if you want a personal board. The main loop is discovery: browse the catalog, follow plugins, read notes and guides from other producers, and gas up the contributions that helped you.
+The main loop is discovery: browse the catalog, follow plugins, read notes and guides from other producers, and gas up the contributions that helped you. Rankings and streaks keep that helpful activity going.
 
 ## How it works
 
@@ -14,7 +14,7 @@ Ranking is still here if you want a personal board. The main loop is discovery: 
 2. **Follow plugins** — Watch tools you’re curious about.
 3. **Contribute** — Leave a note, write a short guide, upload a clip, or share a sound tagged to the plugins you used.
 4. **Gas it up** — Flame the notes, guides, clips, and sounds that were useful. You can’t gas up your own.
-5. **Rank if you want** — Compare plugins head-to-head and keep a personal list per category.
+5. **Rank and keep a streak** — Compare plugins head-to-head. Rankings and streaks make useful contributions visible and worth repeating.
 6. **Watch the feed** — Rankings, friend posts, and sounds that tag plugins you follow.
 
 ## What you can do right now
@@ -29,7 +29,7 @@ Ranking is still here if you want a personal board. The main loop is discovery: 
 - See top contributors for the week, month, or all time.
 - Check the feed for rankings, notes, guides, clips, and friend uploads.
 
-## Contributing and gas
+## Gassing-up contributions
 
 Plugin pages collect what people know about a tool:
 
@@ -40,14 +40,16 @@ Plugin pages collect what people know about a tool:
 
 Anyone signed in can gas up someone else’s contribution. Each gas is one point. The Ranks page lists the top 20 producers by points received, with week, month, and all-time views.
 
-## Ranking
+## Rankings and Streaks
 
-If you want a personal order, compare plugins head-to-head instead of inventing a score.
+Rankings and streaks are ways to keep useful contributions going, not just a private scoreboard.
 
-- A short series of “which is better?” questions.
-- The plugin lands in your ordered list for that category.
+Comparing plugins head-to-head gives the community a clearer signal of what people actually reach for. Streaks reward showing up and leaving notes, guides, clips, and rankings over time. Both make helpful participation visible.
+
+- A short series of “which is better?” questions places a plugin in your ordered list for that category.
 - Strength shows as 1–5 fire emojis.
 - Rankings stay per category. Your EQ list doesn’t touch your reverb list.
+- Streaks track consistent ranking and contributing so useful activity doesn’t fade after one post.
 
 ## Categories
 

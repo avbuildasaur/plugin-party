@@ -67,7 +67,9 @@ function NavLink({
       className={cn(
         "flex items-center gap-2 shard-sm text-sm font-medium transition-colors duration-150",
         compact ? "h-14 flex-col justify-center gap-1 border-t-2 px-1 text-xs" : "h-11 border-l-2 px-3",
-        active ? "border-indigo bg-surface text-fg" : "border-transparent text-muted hover:text-fg",
+        active
+          ? "border-indigo bg-surface text-fg"
+          : "border-transparent text-muted hover:text-fg",
       )}
     >
       <Icon className="h-4 w-4" aria-hidden="true" />

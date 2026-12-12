@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
-import { Avatar, MakerLink, PluginArt, PluginBlurb, PluginMeta, PrimaryButton, ScoreMeter } from "@/components/ui";
+import { Avatar, GhostButton, MakerLink, PluginArt, PluginBlurb, PluginMeta, PrimaryButton, ScoreMeter } from "@/components/ui";
 import { explainRanking } from "@/lib/ranking";
 import { communityElo, findStanding, formatElo, formatMatch, matchScore, rankers } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
@@ -18,6 +18,8 @@ function PluginPage() {
   const users = useParty((state) => state.users);
   const user = useParty(currentUser);
   const setActiveCategory = useParty((state) => state.setActiveCategory);
+  const toggleFollowPlugin = useParty((state) => state.toggleFollowPlugin);
+  const following = (user.followedPlugins ?? []).includes(pluginId);
   const plugin = plugins.find((item) => item.id === pluginId);
 
   if (!plugin) {
@@ -69,15 +71,20 @@ function PluginPage() {
                 {standing ? `#${standing.rank}` : "—"}
               </p>
             </div>
-            <PrimaryButton
-              type="button"
-              onClick={() => {
-                setActiveCategory(plugin.category);
-                void navigate({ to: "/rank/$pluginId", params: { pluginId: plugin.id } });
-              }}
-            >
-              {standing ? "Re-rank" : "Rank this"}
-            </PrimaryButton>
+            <div className="flex gap-2">
+              <GhostButton type="button" onClick={() => toggleFollowPlugin(plugin.id)}>
+                {following ? "Following" : "Follow plugin"}
+              </GhostButton>
+              <PrimaryButton
+                type="button"
+                onClick={() => {
+                  setActiveCategory(plugin.category);
+                  void navigate({ to: "/rank/$pluginId", params: { pluginId: plugin.id } });
+                }}
+              >
+                {standing ? "Re-rank" : "Rank this"}
+              </PrimaryButton>
+            </div>
           </div>
           {standing ? (
             <>

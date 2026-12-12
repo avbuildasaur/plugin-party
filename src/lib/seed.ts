@@ -373,6 +373,7 @@ export const seedUsers: User[] = [
     name: "Ankit",
     email: "ankit@plugin.party",
     friends: ["alexis"],
+    followedPlugins: ["valhalla-room", "pro-q3"],
     streak: { current: 4, longest: 9, lastDate: "2026-12-09" },
     rankings: withRanks({
       utility: ladder(["adieu-ghost", "span", "youlean", "tdr-prism"], 1),
@@ -389,6 +390,7 @@ export const seedUsers: User[] = [
     name: "Alexis",
     email: "alexis@plugin.party",
     friends: ["ankit"],
+    followedPlugins: ["saturn2"],
     streak: { current: 5, longest: 8, lastDate: "2026-12-09" },
     rankings: withRanks({
       utility: ladder(["span", "youlean", "adieu-ghost", "tdr-prism"], 1, 1680),

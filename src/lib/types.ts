@@ -21,8 +21,11 @@ export interface Plugin {
   category: Category;
   priceType: PriceType;
   daw: Daw;
+  /** Public path to a sharp product image. Omitted for plugins added by hand. */
   image?: string;
+  /** Four short lines: what it is good at, and what it is known for. */
   summary?: string;
+  /** Product page on the maker's site. */
   url?: string;
 }
 
@@ -52,6 +55,7 @@ export interface User {
   rankings: Record<Category, RankEntry[]>;
   streak: Streak;
   friends: string[];
+  /** Plugin ids this producer is watching for new sounds. */
   followedPlugins?: string[];
 }
 
@@ -107,7 +111,11 @@ export function isCategory(value: string): value is Category {
 
 export function pluginLines(plugin: Plugin): string[] {
   if (plugin.summary?.trim()) {
-    return plugin.summary.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 4);
+    return plugin.summary
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 4);
   }
   const kind = CATEGORY_LABEL[plugin.category].toLowerCase();
   return [

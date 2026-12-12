@@ -30,6 +30,7 @@ interface PartyState {
   ) => void;
   addFriend: (email: string) => { ok: true } | { ok: false; error: string };
   removeFriend: (friendId: string) => void;
+  toggleFollowPlugin: (pluginId: string) => void;
 }
 
 function slugId(name: string): string {
@@ -130,6 +131,19 @@ export const useParty = create<PartyState>()(
             if (user.id === meId) return { ...user, friends: user.friends.filter((id) => id !== friendId) };
             if (user.id === friendId) return { ...user, friends: user.friends.filter((id) => id !== meId) };
             return user;
+          }),
+        }));
+      },
+      toggleFollowPlugin: (pluginId) => {
+        const meId = get().currentUserId;
+        set((current) => ({
+          users: current.users.map((user) => {
+            if (user.id !== meId) return user;
+            const currentList = user.followedPlugins ?? [];
+            const next = currentList.includes(pluginId)
+              ? currentList.filter((id) => id !== pluginId)
+              : [...currentList, pluginId];
+            return { ...user, followedPlugins: next };
           }),
         }));
       },

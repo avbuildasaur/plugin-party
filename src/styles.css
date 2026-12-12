@@ -107,3 +107,27 @@
     transform: none !important;
   }
 }
+.themed-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  background: #252d3e;
+  border: 1px solid #46506a;
+  outline: none;
+}
+.themed-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: #d9c4a4;
+  border: 2px solid #8fd4c8;
+  cursor: pointer;
+}
+.themed-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: #d9c4a4;
+  border: 2px solid #8fd4c8;
+  cursor: pointer;
+}

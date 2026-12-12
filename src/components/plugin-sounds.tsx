@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { supabase } from '@/lib/supabase';
 import { useSupabaseAuth } from '@/lib/supabase-auth';
+import { ThemedAudio } from '@/components/themed-audio';
+import { useParty } from '@/lib/store';
 
 type Sound = {
   id: string;
@@ -14,6 +17,7 @@ const BUCKET = 'sounds';
 
 export function PluginSounds({ pluginId, pluginName }: { pluginId: string; pluginName: string }) {
   const { user } = useSupabaseAuth();
+  const catalogUsers = useParty((state) => state.users);
   const [sounds, setSounds] = useState<Sound[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -95,6 +99,14 @@ export function PluginSounds({ pluginId, pluginName }: { pluginId: string; plugi
     return data.publicUrl;
   };
 
+  const displayName = (id: string) => {
+    const known = catalogUsers.find((person) => person.id === id);
+    if (known) return known.name;
+    if (id === 'dev-ankit') return 'Ankit';
+    if (id === 'dev-alexis') return 'Alexis';
+    return id;
+  };
+
   return (
     <section className="mt-6 border-2 border-line bg-surface p-5">
       <h2 className="font-display text-2xl font-bold">Sounds using {pluginName}</h2>
@@ -133,8 +145,17 @@ export function PluginSounds({ pluginId, pluginName }: { pluginId: string; plugi
         {sounds.map((s) => (
           <div key={s.id} className="border border-line p-3">
             <p className="font-medium">{s.title || 'Untitled'}</p>
-            <p className="text-xs text-muted mb-2">by {s.user_id}</p>
-            <audio controls src={publicUrl(s.storage_path)} className="w-full" />
+            <p className="text-xs text-muted mb-2">
+              by{' '}
+              <Link
+                to="/profile/$userId"
+                params={{ userId: s.user_id }}
+                className="font-semibold text-tan underline decoration-2 underline-offset-2 hover:text-lime"
+              >
+                {displayName(s.user_id)}
+              </Link>
+            </p>
+            <ThemedAudio src={publicUrl(s.storage_path)} />
           </div>
         ))}
       </div>

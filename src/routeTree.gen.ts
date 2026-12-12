@@ -14,8 +14,10 @@ import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as FeedRouteImport } from './routes/feed'
 import { Route as FriendsRouteImport } from './routes/friends'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as StreaksRouteImport } from './routes/streaks'
 import { Route as PluginPluginIdRouteImport } from './routes/plugin.$pluginId'
+import { Route as ProfileUserIdRouteImport } from './routes/profile.$userId'
 import { Route as RankPluginIdRouteImport } from './routes/rank.$pluginId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -43,6 +45,11 @@ const LeaderboardRoute = LeaderboardRouteImport.update({
   path: '/leaderboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StreaksRoute = StreaksRouteImport.update({
   id: '/streaks',
   path: '/streaks',
@@ -51,6 +58,11 @@ const StreaksRoute = StreaksRouteImport.update({
 const PluginPluginIdRoute = PluginPluginIdRouteImport.update({
   id: '/plugin/$pluginId',
   path: '/plugin/$pluginId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileUserIdRoute = ProfileUserIdRouteImport.update({
+  id: '/profile/$userId',
+  path: '/profile/$userId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RankPluginIdRoute = RankPluginIdRouteImport.update({
@@ -65,8 +77,10 @@ export interface FileRoutesByFullPath {
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/sign-in': typeof SignInRoute
   '/streaks': typeof StreaksRoute
   '/plugin/$pluginId': typeof PluginPluginIdRoute
+  '/profile/$userId': typeof ProfileUserIdRoute
   '/rank/$pluginId': typeof RankPluginIdRoute
 }
 export interface FileRoutesByTo {
@@ -75,8 +89,10 @@ export interface FileRoutesByTo {
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/sign-in': typeof SignInRoute
   '/streaks': typeof StreaksRoute
   '/plugin/$pluginId': typeof PluginPluginIdRoute
+  '/profile/$userId': typeof ProfileUserIdRoute
   '/rank/$pluginId': typeof RankPluginIdRoute
 }
 export interface FileRoutesById {
@@ -86,8 +102,10 @@ export interface FileRoutesById {
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/sign-in': typeof SignInRoute
   '/streaks': typeof StreaksRoute
   '/plugin/$pluginId': typeof PluginPluginIdRoute
+  '/profile/$userId': typeof ProfileUserIdRoute
   '/rank/$pluginId': typeof RankPluginIdRoute
 }
 export interface FileRouteTypes {
@@ -98,8 +116,10 @@ export interface FileRouteTypes {
     | '/feed'
     | '/friends'
     | '/leaderboard'
+    | '/sign-in'
     | '/streaks'
     | '/plugin/$pluginId'
+    | '/profile/$userId'
     | '/rank/$pluginId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -108,8 +128,10 @@ export interface FileRouteTypes {
     | '/feed'
     | '/friends'
     | '/leaderboard'
+    | '/sign-in'
     | '/streaks'
     | '/plugin/$pluginId'
+    | '/profile/$userId'
     | '/rank/$pluginId'
   id:
     | '__root__'
@@ -118,8 +140,10 @@ export interface FileRouteTypes {
     | '/feed'
     | '/friends'
     | '/leaderboard'
+    | '/sign-in'
     | '/streaks'
     | '/plugin/$pluginId'
+    | '/profile/$userId'
     | '/rank/$pluginId'
   fileRoutesById: FileRoutesById
 }
@@ -129,8 +153,10 @@ export interface RootRouteChildren {
   FeedRoute: typeof FeedRoute
   FriendsRoute: typeof FriendsRoute
   LeaderboardRoute: typeof LeaderboardRoute
+  SignInRoute: typeof SignInRoute
   StreaksRoute: typeof StreaksRoute
   PluginPluginIdRoute: typeof PluginPluginIdRoute
+  ProfileUserIdRoute: typeof ProfileUserIdRoute
   RankPluginIdRoute: typeof RankPluginIdRoute
 }
 
@@ -171,6 +197,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LeaderboardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/streaks': {
       id: '/streaks'
       path: '/streaks'
@@ -183,6 +216,13 @@ declare module '@tanstack/react-router' {
       path: '/plugin/$pluginId'
       fullPath: '/plugin/$pluginId'
       preLoaderRoute: typeof PluginPluginIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile/$userId': {
+      id: '/profile/$userId'
+      path: '/profile/$userId'
+      fullPath: '/profile/$userId'
+      preLoaderRoute: typeof ProfileUserIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rank/$pluginId': {
@@ -201,8 +241,10 @@ const rootRouteChildren: RootRouteChildren = {
   FeedRoute: FeedRoute,
   FriendsRoute: FriendsRoute,
   LeaderboardRoute: LeaderboardRoute,
+  SignInRoute: SignInRoute,
   StreaksRoute: StreaksRoute,
   PluginPluginIdRoute: PluginPluginIdRoute,
+  ProfileUserIdRoute: ProfileUserIdRoute,
   RankPluginIdRoute: RankPluginIdRoute,
 }
 export const routeTree = rootRouteImport

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { AudioLines, Flame, LayoutGrid, Search, Trophy, Users } from "lucide-react";
 import { currentUser, useParty } from "@/lib/store";
+import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
 import { cn } from "./ui";
 
 const NAV = [
@@ -10,12 +11,14 @@ const NAV = [
   { to: "/feed", label: "Feed", icon: AudioLines, exact: false },
   { to: "/friends", label: "Friends", icon: Users, exact: false },
   { to: "/leaderboard", label: "Ranks", icon: Trophy, exact: false },
-  { to: "/streaks", label: "Streak", icon: Flame, exact: false },
+  { to: "/streaks", label: "Streaks", icon: Flame, exact: false },
 ] as const;
 
-function Wordmark() {
+const GUEST_NAV = NAV.filter((item) => item.to === "/browse" || item.to === "/leaderboard");
+
+function Wordmark({ to }: { to: "/" | "/browse" }) {
   return (
-    <Link to="/" className="block min-w-0 truncate">
+    <Link to={to} className="block min-w-0 truncate">
       <span className="font-display text-xl font-bold tracking-tight text-fg">
         Plugin<span className="text-lime">Party</span>
       </span>
@@ -80,35 +83,75 @@ function NavLink({
 
 export function Shell({ children }: { children: ReactNode }) {
   const user = useParty(currentUser);
+  const { user: account, loading } = useSupabaseAuth();
+  const signedIn = !loading && Boolean(account);
+  const nav = signedIn ? NAV : GUEST_NAV;
+  const home = signedIn ? "/" : "/browse";
+  const identity = account?.email || account?.user_metadata?.wallet_address || null;
+
   return (
     <div className="min-h-dvh bg-bg text-fg">
       <div className="mx-auto flex w-full max-w-6xl">
         <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r-2 border-line px-4 py-6 md:flex">
-          <Wordmark />
+          <Wordmark to={home} />
           <p className="mt-1 text-xs text-muted">Discover new plugins with friends</p>
           <nav className="mt-8 flex flex-col gap-1">
-            {NAV.map((item) => (
+            {nav.map((item) => (
               <NavLink key={item.to} {...item} />
             ))}
           </nav>
           <div className="mt-auto">
-            <p className="mb-2 text-xs text-muted">Signed in as {user.name}</p>
-            <UserSwitcher />
+            {signedIn ? (
+              <>
+                <p className="mb-2 truncate text-xs text-muted">Signed in as {identity ?? user.name}</p>
+                <UserSwitcher />
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="mt-3 text-sm font-semibold text-muted hover:text-fg"
+                >
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <Link
+                to="/sign-in"
+                className="inline-flex h-11 items-center border-2 border-lime bg-lime px-3 text-sm font-bold text-ink"
+              >
+                Sign in
+              </Link>
+            )}
           </div>
         </aside>
         <div className="min-w-0 flex-1">
           <header className="flex items-center justify-between gap-3 border-b-2 border-line px-4 py-3 md:hidden">
             <div className="min-w-0">
-              <Wordmark />
+              <Wordmark to={home} />
               <p className="text-[11px] text-muted">Discover new plugins with friends</p>
             </div>
-            <UserSwitcher />
+            {signedIn ? (
+              <button type="button" onClick={() => void signOut()} className="text-sm font-semibold text-muted">
+                Sign out
+              </button>
+            ) : (
+              <Link
+                to="/sign-in"
+                className="inline-flex h-11 items-center border-2 border-lime bg-lime px-3 text-sm font-bold text-ink"
+              >
+                Sign in
+              </Link>
+            )}
           </header>
           <main className="px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">{children}</main>
         </div>
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden">
-        {NAV.map((item) => (
+      <nav
+        className={cn(
+          "fixed inset-x-0 bottom-0 z-30 grid border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden",
+          signedIn ? "grid-cols-6" : "grid-cols-2",
+        )}
+      >
+        {nav.map((item) => (
           <NavLink key={item.to} {...item} compact />
         ))}
       </nav>

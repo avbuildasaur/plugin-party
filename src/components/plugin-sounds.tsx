@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react';
-import { Link } from '@tanstack/react-router';
-import { supabase } from '@/lib/supabase';
-import { useSupabaseAuth } from '@/lib/supabase-auth';
-import { ThemedAudio } from '@/components/themed-audio';
-import { useParty } from '@/lib/store';
+import { useEffect, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { supabase } from "@/lib/supabase";
+import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { ThemedAudio } from "@/components/themed-audio";
+import { FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
+import { UpvoteButton } from "@/components/upvote";
+import { useParty } from "@/lib/store";
+import type { Category } from "@/lib/types";
+import { clipDuration, listUtilityClips, saveUtilityClip, utilityClipUrl, type UtilityClip } from "@/lib/utility-clips";
 
 type Sound = {
   id: string;
@@ -13,31 +17,317 @@ type Sound = {
   created_at: string;
 };
 
-const BUCKET = 'sounds';
+const BUCKET = "sounds";
+const MAX_CLIP_SECONDS = 20;
 
-export function PluginSounds({ pluginId, pluginName }: { pluginId: string; pluginName: string }) {
+export function PluginSounds({
+  pluginId,
+  pluginName,
+  category,
+}: {
+  pluginId: string;
+  pluginName: string;
+  category: Category;
+}) {
+  if (category === "utility") {
+    return <UtilityUse pluginId={pluginId} pluginName={pluginName} visualOnly />;
+  }
+  return (
+    <>
+      <AudioSounds pluginId={pluginId} pluginName={pluginName} />
+      <UtilityUse pluginId={pluginId} pluginName={pluginName} />
+    </>
+  );
+}
+
+function displayName(users: { id: string; name: string }[], id: string) {
+  const known = users.find((person) => person.id === id);
+  if (known) return known.name;
+  if (id === "dev-ankit") return "Ankit";
+  if (id === "dev-alexis") return "Alexis";
+  return id;
+}
+
+function UtilityUse({
+  pluginId,
+  pluginName,
+  visualOnly = false,
+}: {
+  pluginId: string;
+  pluginName: string;
+  visualOnly?: boolean;
+}) {
+  const { user } = useSupabaseAuth();
+  const catalogUsers = useParty((state) => state.users);
+  const allNotes = useParty((state) => state.pluginNotes);
+  const allGuides = useParty((state) => state.pluginGuides);
+  const notes = (allNotes ?? []).filter((item) => item.pluginId === pluginId);
+  const guides = (allGuides ?? []).filter((item) => item.pluginId === pluginId);
+  const addPluginNote = useParty((state) => state.addPluginNote);
+  const addPluginGuide = useParty((state) => state.addPluginGuide);
+  const addPluginClip = useParty((state) => state.addPluginClip);
+  const [note, setNote] = useState("");
+  const [guideTitle, setGuideTitle] = useState("");
+  const [guideBody, setGuideBody] = useState("");
+  const [clips, setClips] = useState<(UtilityClip & { url: string })[]>([]);
+  const [savingClip, setSavingClip] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const clipInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const urls: string[] = [];
+    listUtilityClips(pluginId)
+      .then(async (rows) => {
+        const ready = await Promise.all(
+          rows.map(async (clip) => {
+            const url = await utilityClipUrl(clip.id);
+            if (url) urls.push(url);
+            return url ? { ...clip, url } : null;
+          }),
+        );
+        if (!cancelled) setClips(ready.filter((clip): clip is UtilityClip & { url: string } => Boolean(clip)));
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Couldn't load clips.");
+      });
+    return () => {
+      cancelled = true;
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [pluginId, tick]);
+
+  const postNote = () => {
+    addPluginNote(pluginId, note);
+    setNote("");
+  };
+
+  const postGuide = () => {
+    addPluginGuide(pluginId, guideTitle, guideBody);
+    setGuideTitle("");
+    setGuideBody("");
+  };
+
+  const saveClip = async (picked: File) => {
+    if (!user) return;
+    setSavingClip(true);
+    setError(null);
+    try {
+      if (picked.size > 12 * 1024 * 1024) {
+        setError("That clip is too big. Keep it short.");
+        return;
+      }
+      const duration = await clipDuration(picked);
+      if (!Number.isFinite(duration) || duration > MAX_CLIP_SECONDS) {
+        setError(`Keep clips under ${MAX_CLIP_SECONDS} seconds.`);
+        return;
+      }
+      const clip = {
+        id: crypto.randomUUID(),
+        pluginId,
+        userId: user.id.startsWith("dev-") ? user.id.slice(4) : user.id,
+        title: picked.name,
+        createdAt: Date.now(),
+      };
+      await saveUtilityClip(clip, picked);
+      addPluginClip(clip);
+      setTick((value) => value + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save that clip.");
+    } finally {
+      setSavingClip(false);
+    }
+  };
+
+  const byline = (userId: string) => (
+    <Link
+      to="/profile/$userId"
+      params={{ userId }}
+      className="font-semibold text-tan underline decoration-2 underline-offset-2 hover:text-lime"
+    >
+      {displayName(catalogUsers, userId)}
+    </Link>
+  );
+
+  return (
+    <div className="mt-6 flex flex-col gap-6">
+      <section className="border-2 border-line bg-surface p-5">
+        <h2 className="font-display text-2xl font-bold">Notes</h2>
+        <p className="mt-2 text-sm text-muted">
+          A short take on {pluginName}: what you like, what you don't, and how it feels in a session.
+        </p>
+        {user ? (
+          <form
+            className="mt-4 flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              postNote();
+            }}
+          >
+            <textarea
+              id="plugin-note"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="Liked the correlation meter. Didn't love the default scale. I leave it open on the master."
+              className="min-h-28 w-full border-2 border-line bg-bg px-3 py-2 text-sm leading-relaxed text-fg placeholder:text-muted"
+            />
+            <PrimaryButton type="submit" disabled={!note.trim()} className="self-start">
+              Post note
+            </PrimaryButton>
+          </form>
+        ) : (
+          <p className="mt-4 text-sm text-muted">
+            <Link to="/sign-in" className="font-semibold text-lime underline decoration-2 underline-offset-4">
+              Sign in
+            </Link>{" "}
+            to post a note.
+          </p>
+        )}
+        <div className="mt-5 flex flex-col gap-3">
+          {notes.length === 0 ? <p className="text-sm text-muted">No notes yet.</p> : null}
+          {notes.map((item) => (
+            <article key={item.id} className="border-2 border-line bg-bg px-4 py-3">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-sm leading-relaxed text-fg">{item.body}</p>
+                <UpvoteButton postId={item.id} kind="note" authorId={item.userId} />
+              </div>
+              <p className="mt-2 text-xs text-muted">{byline(item.userId)}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="border-2 border-line bg-surface p-5">
+        <h2 className="font-display text-2xl font-bold">Guides</h2>
+        <p className="mt-2 text-sm text-muted">
+          A longer writeup. Walk through how you set {pluginName} up, what to watch for, and when you reach for it.
+        </p>
+        {user ? (
+          <form
+            className="mt-4 flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              postGuide();
+            }}
+          >
+            <FieldLabel htmlFor="guide-title">Title</FieldLabel>
+            <TextInput
+              id="guide-title"
+              value={guideTitle}
+              onChange={(event) => setGuideTitle(event.target.value)}
+              placeholder="How I read a mix with this"
+            />
+            <FieldLabel htmlFor="guide-body">Guide</FieldLabel>
+            <textarea
+              id="guide-body"
+              value={guideBody}
+              onChange={(event) => setGuideBody(event.target.value)}
+              placeholder="Start with the problem you were solving, then the moves you actually make, then what still annoys you."
+              className="min-h-72 w-full border-2 border-line bg-bg px-3 py-3 text-base leading-relaxed text-fg placeholder:text-muted"
+            />
+            <PrimaryButton type="submit" disabled={!guideTitle.trim() || !guideBody.trim()} className="self-start">
+              Publish guide
+            </PrimaryButton>
+          </form>
+        ) : (
+          <p className="mt-4 text-sm text-muted">
+            <Link to="/sign-in" className="font-semibold text-lime underline decoration-2 underline-offset-4">
+              Sign in
+            </Link>{" "}
+            to publish a guide.
+          </p>
+        )}
+        <div className="mt-5 flex flex-col gap-3">
+          {guides.length === 0 ? <p className="text-sm text-muted">No guides yet.</p> : null}
+          {guides.map((item) => (
+            <article key={item.id} className="border-2 border-line bg-bg px-4 py-4">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="font-display text-2xl font-bold tracking-tight">{item.title}</h3>
+                <UpvoteButton postId={item.id} kind="guide" authorId={item.userId} />
+              </div>
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-fg">{item.body}</p>
+              <p className="mt-3 text-xs text-muted">{byline(item.userId)}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="border-2 border-line bg-surface p-5">
+        <h2 className="font-display text-2xl font-bold">Clips</h2>
+        <p className="mt-2 text-sm text-muted">
+          {visualOnly
+            ? `A short clip of ${pluginName} on screen. No audio bounces — this plugin doesn't change the sound.`
+            : `A short clip of ${pluginName} in use. Audio bounces still belong in Sounds.`}
+        </p>
+        {user ? (
+          <div className="mt-4">
+            <input
+              ref={clipInput}
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime"
+              className="sr-only"
+              onChange={(event) => {
+                const picked = event.target.files?.[0];
+                event.target.value = "";
+                if (picked) void saveClip(picked);
+              }}
+            />
+            <PrimaryButton type="button" disabled={savingClip} onClick={() => clipInput.current?.click()} className="self-start">
+              {savingClip ? "Uploading…" : "Upload clip"}
+            </PrimaryButton>
+            <p className="mt-2 text-xs text-muted">Up to {MAX_CLIP_SECONDS} seconds.</p>
+          </div>
+        ) : (
+          <p className="mt-4 text-sm text-muted">
+            <Link to="/sign-in" className="font-semibold text-lime underline decoration-2 underline-offset-4">
+              Sign in
+            </Link>{" "}
+            to add a clip.
+          </p>
+        )}
+        {error ? <p className="mt-3 text-sm font-medium text-tan">{error}</p> : null}
+        <div className="mt-5 flex flex-col gap-3">
+          {clips.length === 0 ? <p className="text-sm text-muted">No clips yet.</p> : null}
+          {clips.map((clip) => (
+            <article key={clip.id} className="border-2 border-line bg-bg p-3">
+              <div className="flex items-start justify-between gap-3">
+                <p className="font-semibold">{clip.title}</p>
+                <UpvoteButton postId={clip.id} kind="clip" authorId={clip.userId} />
+              </div>
+              <p className="mb-2 text-xs text-muted">{byline(clip.userId)}</p>
+              <video src={clip.url} controls className="aspect-video w-full bg-black" preload="metadata" />
+            </article>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function AudioSounds({ pluginId, pluginName }: { pluginId: string; pluginName: string }) {
   const { user } = useSupabaseAuth();
   const catalogUsers = useParty((state) => state.users);
   const [sounds, setSounds] = useState<Sound[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
-  const [title, setTitle] = useState('');
-  const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const soundInput = useRef<HTMLInputElement>(null);
 
   const load = async () => {
     setLoading(true);
     const { data, error: err } = await supabase
-      .from('sound_plugins')
-      .select('sounds(id, user_id, title, storage_path, created_at)')
-      .eq('plugin_id', pluginId);
+      .from("sound_plugins")
+      .select("sounds(id, user_id, title, storage_path, created_at)")
+      .eq("plugin_id", pluginId);
 
     if (err) {
       setError(err.message);
       setSounds([]);
     } else {
       const rows = (data ?? [])
-        .map((row: any) => row.sounds)
+        .map((row: { sounds: Sound | Sound[] | null }) => row.sounds)
+        .flat()
         .filter(Boolean) as Sound[];
       setSounds(rows);
     }
@@ -45,20 +335,19 @@ export function PluginSounds({ pluginId, pluginName }: { pluginId: string; plugi
   };
 
   useEffect(() => {
-    load();
+    void load();
   }, [pluginId]);
 
-  const handleUpload = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!file || !user) return;
+  const handleUpload = async (picked: File) => {
+    if (!user) return;
     setUploading(true);
     setError(null);
 
-    const ext = file.name.split('.').pop() || 'wav';
+    const ext = picked.name.split(".").pop() || "wav";
     const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
 
-    const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, file, {
-      contentType: file.type || 'audio/wav',
+    const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, picked, {
+      contentType: picked.type || "audio/wav",
       upsert: false,
     });
     if (upErr) {
@@ -68,30 +357,29 @@ export function PluginSounds({ pluginId, pluginName }: { pluginId: string; plugi
     }
 
     const { data: sound, error: insErr } = await supabase
-      .from('sounds')
+      .from("sounds")
       .insert({
         user_id: user.id,
-        title: title.trim() || file.name,
+        title: picked.name,
         storage_path: path,
       })
       .select()
       .single();
 
     if (insErr || !sound) {
-      setError(insErr?.message ?? 'Failed to save metadata');
+      setError(insErr?.message ?? "Failed to save metadata");
       setUploading(false);
       return;
     }
 
-    await supabase.from('sound_plugins').insert({
+    await supabase.from("sound_plugins").insert({
       sound_id: sound.id,
       plugin_id: pluginId,
     });
 
-    setTitle('');
-    setFile(null);
     setUploading(false);
-    load();
+    useParty.getState().recordStreak();
+    void load();
   };
 
   const publicUrl = (path: string) => {
@@ -99,63 +387,50 @@ export function PluginSounds({ pluginId, pluginName }: { pluginId: string; plugi
     return data.publicUrl;
   };
 
-  const displayName = (id: string) => {
-    const known = catalogUsers.find((person) => person.id === id);
-    if (known) return known.name;
-    if (id === 'dev-ankit') return 'Ankit';
-    if (id === 'dev-alexis') return 'Alexis';
-    return id;
-  };
-
   return (
     <section className="mt-6 border-2 border-line bg-surface p-5">
       <h2 className="font-display text-2xl font-bold">Sounds using {pluginName}</h2>
 
       {user && (
-        <form onSubmit={handleUpload} className="mt-4 space-y-3">
+        <div className="mt-4">
           <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Title (optional)"
-            className="w-full bg-bg border border-line px-3 py-2 text-sm"
-          />
-          <input
+            ref={soundInput}
             type="file"
             accept="audio/*,.wav,.mp3,.ogg,.flac"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="text-sm"
+            className="sr-only"
+            onChange={(event) => {
+              const picked = event.target.files?.[0];
+              event.target.value = "";
+              if (picked) void handleUpload(picked);
+            }}
           />
-          <button
-            type="submit"
-            disabled={!file || uploading}
-            className="bg-lime text-black font-semibold px-4 py-2 text-sm disabled:opacity-50"
-          >
-            {uploading ? 'Uploading…' : 'Upload sound'}
-          </button>
-          {error && <p className="text-red-400 text-sm">{error}</p>}
-        </form>
+          <PrimaryButton type="button" disabled={uploading} onClick={() => soundInput.current?.click()}>
+            {uploading ? "Uploading…" : "Upload sound"}
+          </PrimaryButton>
+          {error ? <p className="mt-3 text-sm font-medium text-tan">{error}</p> : null}
+        </div>
       )}
 
-      <div className="mt-5 space-y-3">
+      <div className="mt-5 flex flex-col gap-3">
         {loading && <p className="text-sm text-muted">Loading sounds…</p>}
-        {!loading && sounds.length === 0 && (
-          <p className="text-sm text-muted">No sounds yet for this plugin.</p>
-        )}
-        {sounds.map((s) => (
-          <div key={s.id} className="border border-line p-3">
-            <p className="font-medium">{s.title || 'Untitled'}</p>
-            <p className="text-xs text-muted mb-2">
-              by{' '}
+        {!loading && sounds.length === 0 && <p className="text-sm text-muted">No sounds yet for this plugin.</p>}
+        {sounds.map((sound) => (
+          <div key={sound.id} className="border-2 border-line bg-bg p-3">
+            <div className="flex items-start justify-between gap-3">
+              <p className="font-medium">{sound.title || "Untitled"}</p>
+              <UpvoteButton postId={sound.id} kind="sound" authorId={sound.user_id} />
+            </div>
+            <p className="mb-2 text-xs text-muted">
+              by{" "}
               <Link
                 to="/profile/$userId"
-                params={{ userId: s.user_id }}
+                params={{ userId: sound.user_id }}
                 className="font-semibold text-tan underline decoration-2 underline-offset-2 hover:text-lime"
               >
-                {displayName(s.user_id)}
+                {displayName(catalogUsers, sound.user_id)}
               </Link>
             </p>
-            <ThemedAudio src={publicUrl(s.storage_path)} />
+            <ThemedAudio src={publicUrl(sound.storage_path)} />
           </div>
         ))}
       </div>

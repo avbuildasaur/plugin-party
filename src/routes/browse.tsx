@@ -1,18 +1,56 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
-import { MakerLink, PluginArt, PluginBlurb, PluginMeta, SelectInput, TextInput } from "@/components/ui";
+import { MakerLink, PluginArt, PluginBlurb, PluginMeta, SelectInput, TextInput, cn } from "@/components/ui";
 import { filterCatalog, findStanding } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
+import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { CATEGORIES, CATEGORY_LABEL, DAW_LABEL, type Category, type Daw, type PriceFilter } from "@/lib/types";
 
 export const Route = createFileRoute("/browse")({
   component: BrowsePage,
 });
 
+const PRICES: { id: PriceFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "free", label: "Free" },
+  { id: "paid", label: "Paid" },
+];
+
+function PriceToggle({ value, onChange }: { value: PriceFilter; onChange: (next: PriceFilter) => void }) {
+  const index = Math.max(0, PRICES.findIndex((item) => item.id === value));
+  return (
+    <div className="relative grid h-11 grid-cols-3 border-2 border-line bg-bg" role="group" aria-label="Price">
+      <span
+        aria-hidden
+        className="absolute inset-y-0 w-1/3 bg-lime transition-transform duration-200 ease-out"
+        style={{ transform: `translateX(${index * 100}%)` }}
+      />
+      {PRICES.map((item) => {
+        const active = value === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(item.id)}
+            className={cn(
+              "relative z-10 text-sm font-bold transition-colors duration-200",
+              active ? "text-ink" : "text-muted hover:text-fg",
+            )}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function BrowsePage() {
   const plugins = useParty((state) => state.plugins);
   const user = useParty(currentUser);
+  const { user: account } = useSupabaseAuth();
   const [text, setText] = useState("");
   const [category, setCategory] = useState<Category | "all">("all");
   const [price, setPrice] = useState<PriceFilter>("all");
@@ -48,11 +86,7 @@ function BrowsePage() {
               </option>
             ))}
           </SelectInput>
-          <SelectInput aria-label="Price" value={price} onChange={(event) => setPrice(event.target.value as PriceFilter)}>
-            <option value="all">All prices</option>
-            <option value="free">Free</option>
-            <option value="paid">Paid</option>
-          </SelectInput>
+          <PriceToggle value={price} onChange={setPrice} />
           <SelectInput
             aria-label="DAW"
             value={daw}
@@ -82,16 +116,18 @@ function BrowsePage() {
                     params={{ pluginId: plugin.id }}
                     className="flex flex-1 flex-col gap-3 p-4 pb-0"
                   >
-                    <PluginArt plugin={plugin} rank={standing?.rank ?? null} className="aspect-video w-full" />
+                    <PluginArt plugin={plugin} rank={account ? (standing?.rank ?? null) : null} className="aspect-video w-full" />
                     <div>
                       <p className="font-semibold">{plugin.name}</p>
                       <p className="text-sm text-muted">{plugin.maker}</p>
                     </div>
                     <PluginBlurb plugin={plugin} />
                     <PluginMeta category={plugin.category} priceType={plugin.priceType} daw={plugin.daw} />
-                    <p className="mt-auto text-sm font-semibold text-tan">
-                      {standing ? `Your rank #${standing.rank}` : "Not ranked yet"}
-                    </p>
+                    {account ? (
+                      <p className="mt-auto text-sm font-semibold text-tan">
+                        {standing ? `Your rank #${standing.rank}` : "Not ranked yet"}
+                      </p>
+                    ) : null}
                   </Link>
                   <div className="px-4 pb-4 pt-3">
                     <MakerLink plugin={plugin} />

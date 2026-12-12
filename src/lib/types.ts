@@ -59,6 +59,41 @@ export interface User {
   followedPlugins?: string[];
 }
 
+export interface PluginNote {
+  id: string;
+  pluginId: string;
+  userId: string;
+  body: string;
+  createdAt: number;
+}
+
+export interface PluginGuide {
+  id: string;
+  pluginId: string;
+  userId: string;
+  title: string;
+  body: string;
+  createdAt: number;
+}
+
+export interface PluginClipPost {
+  id: string;
+  pluginId: string;
+  userId: string;
+  title: string;
+  createdAt: number;
+}
+
+export type PostKind = "note" | "guide" | "clip" | "sound";
+
+export interface Vote {
+  postId: string;
+  kind: PostKind;
+  authorId: string;
+  voterId: string;
+  createdAt: number;
+}
+
 export interface FeedItem {
   id: string;
   userId: string;

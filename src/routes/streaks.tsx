@@ -1,8 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Avatar } from "@/components/ui";
 import { shiftISODate } from "@/lib/ranking";
 import { currentUser, useParty } from "@/lib/store";
+import { useSupabaseAuth } from "@/lib/supabase-auth";
 
 export const Route = createFileRoute("/streaks")({
   component: StreaksPage,
@@ -16,7 +17,7 @@ function dayLabel(iso: string): string {
 
 function StreakStrip({ lastDate, current }: { lastDate: string | null; current: number }) {
   if (!lastDate) {
-    return <p className="text-sm text-muted">No streak yet. Rank a new plugin to start one.</p>;
+    return <p className="text-sm text-muted">No streak yet. Rank a plugin, post a note, or upload something to start one.</p>;
   }
   const days = Array.from({ length: 14 }, (_, index) => shiftISODate(lastDate, index - 13));
   const activeFrom = shiftISODate(lastDate, -(current - 1));
@@ -46,14 +47,17 @@ function StreakStrip({ lastDate, current }: { lastDate: string | null; current: 
 function StreaksPage() {
   const user = useParty(currentUser);
   const users = useParty((state) => state.users);
+  const { user: account, loading } = useSupabaseAuth();
+  if (loading) return null;
+  if (!account) return <Navigate to="/browse" replace />;
 
   return (
     <Shell>
       <div className="mx-auto max-w-3xl">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{user.name}</p>
-        <h1 className="font-display text-4xl font-bold tracking-tight">Streak</h1>
+        <h1 className="font-display text-4xl font-bold tracking-tight">Streaks</h1>
         <p className="mt-2 max-w-xl text-sm text-muted">
-          A streak grows when you rank a new plugin on consecutive days. Re-ranking the same one doesn't count.
+          A day counts when you rank a new plugin, post a note, publish a guide, or upload a clip or a sound. More than one of those on the same day still counts as one day.
         </p>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -66,7 +70,7 @@ function StreaksPage() {
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Longest</p>
             <p className="font-display text-6xl font-bold tabular-nums text-tan">{user.streak.longest}</p>
             <p className="text-sm text-muted">
-              {user.streak.lastDate ? `Last ranked ${user.streak.lastDate}` : "No rankings yet"}
+              {user.streak.lastDate ? `Last active ${user.streak.lastDate}` : "Nothing logged yet"}
             </p>
           </section>
         </div>
@@ -75,21 +79,37 @@ function StreaksPage() {
           <StreakStrip lastDate={user.streak.lastDate} current={user.streak.current} />
         </div>
 
-        <h2 className="mt-8 font-display text-2xl font-bold">Friends</h2>
-        <ul className="mt-3 flex flex-col gap-2">
-          {users
-            .filter((person) => person.id !== user.id)
-            .map((person) => (
-              <li key={person.id} className="flex items-center gap-3 border-2 border-line bg-surface px-4 py-3">
-                <Avatar name={person.name} />
-                <p className="min-w-0 flex-1 font-semibold">{person.name}</p>
-                <p className="text-sm tabular-nums text-muted">
-                  <span className="font-semibold text-indigo">{person.streak.current}</span> current ·{" "}
-                  {person.streak.longest} best
-                </p>
+        <h2 className="mt-8 font-display text-2xl font-bold">Longest streaks</h2>
+        <p className="mt-2 text-sm text-muted">Everyone on Plugin Party, ordered by their best run.</p>
+        <ol className="mt-3 flex flex-col gap-2">
+          {[...users]
+            .sort(
+              (a, b) =>
+                b.streak.longest - a.streak.longest ||
+                b.streak.current - a.streak.current ||
+                a.name.localeCompare(b.name),
+            )
+            .map((person, index) => (
+              <li key={person.id}>
+                <Link
+                  to="/profile/$userId"
+                  params={{ userId: person.id }}
+                  className="flex items-center gap-3 border-2 border-line bg-surface px-4 py-3 hover:border-indigo"
+                >
+                  <span className="w-8 font-display text-lg font-bold tabular-nums text-tan">{index + 1}</span>
+                  <Avatar name={person.name} hot={person.streak.current > 0 && person.streak.current === person.streak.longest} />
+                  <p className="min-w-0 flex-1 font-semibold">
+                    {person.name}
+                    {person.id === user.id ? <span className="ml-2 text-xs font-bold text-violet">You</span> : null}
+                  </p>
+                  <p className="text-right text-sm tabular-nums text-muted">
+                    <span className="block font-display text-2xl font-bold text-indigo">{person.streak.longest}</span>
+                    best · {person.streak.current} now
+                  </p>
+                </Link>
               </li>
             ))}
-        </ul>
+        </ol>
       </div>
     </Shell>
   );

@@ -4,6 +4,7 @@ import { Avatar, GhostButton, MakerLink, PluginArt, PluginBlurb, PluginMeta, Pri
 import { explainRanking } from "@/lib/ranking";
 import { communityElo, findStanding, formatElo, formatMatch, matchScore, rankers } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
+import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { CATEGORY_LABEL } from "@/lib/types";
 import { PluginSounds } from "@/components/plugin-sounds";
 
@@ -17,6 +18,7 @@ function PluginPage() {
   const plugins = useParty((state) => state.plugins);
   const users = useParty((state) => state.users);
   const user = useParty(currentUser);
+  const { user: account } = useSupabaseAuth();
   const setActiveCategory = useParty((state) => state.setActiveCategory);
   const toggleFollowPlugin = useParty((state) => state.toggleFollowPlugin);
   const following = (user.followedPlugins ?? []).includes(pluginId);
@@ -44,14 +46,14 @@ function PluginPage() {
   return (
     <Shell>
       <div className="mx-auto max-w-3xl">
-        <Link to="/" className="text-sm font-medium text-muted hover:text-fg">
-          Back to board
+        <Link to={account ? "/" : "/browse"} className="text-sm font-medium text-muted hover:text-fg">
+          {account ? "Back to board" : "Back to browse"}
         </Link>
         <p className="mt-4 text-xs font-medium uppercase tracking-[0.16em] text-violet">
           {CATEGORY_LABEL[plugin.category]}
         </p>
         <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start">
-          <PluginArt plugin={plugin} rank={standing?.rank ?? null} className="aspect-video w-full sm:w-72" />
+          <PluginArt plugin={plugin} rank={account ? (standing?.rank ?? null) : null} className="aspect-video w-full sm:w-72" />
           <div className="min-w-0 flex-1">
             <h1 className="font-display text-4xl font-bold tracking-tight">{plugin.name}</h1>
             <p className="mt-1 text-lg text-muted">{plugin.maker}</p>
@@ -61,8 +63,9 @@ function PluginPage() {
             </div>
           </div>
         </div>
-        <PluginBlurb plugin={plugin} className="mt-4 max-w-2xl text-base leading-relaxed" />
+        <PluginBlurb plugin={plugin} className="mt-4 text-base leading-relaxed" />
 
+        {account ? (
         <section className="mt-6 border-2 border-line bg-surface p-5">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -99,6 +102,14 @@ function PluginPage() {
             <p className="mt-3 text-sm text-muted">You haven't placed this one yet.</p>
           )}
         </section>
+        ) : (
+          <p className="mt-6 text-sm text-muted">
+            Sign in to rank this and keep a board.{" "}
+            <Link to="/sign-in" className="font-semibold text-lime underline decoration-2 underline-offset-4">
+              Sign in
+            </Link>
+          </p>
+        )}
 
         <section className="mt-3 border-2 border-line bg-surface p-5">
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Community average</p>
@@ -115,8 +126,9 @@ function PluginPage() {
           )}
         </section>
 
-        <PluginSounds pluginId={plugin.id} pluginName={plugin.name} />
+        <PluginSounds pluginId={plugin.id} pluginName={plugin.name} category={plugin.category} />
 
+        {account ? (
         <section className="mt-6">
           <h2 className="font-display text-2xl font-bold">Friends</h2>
           <ul className="mt-3 flex flex-col gap-2">
@@ -147,6 +159,7 @@ function PluginPage() {
             })}
           </ul>
         </section>
+        ) : null}
       </div>
     </Shell>
   );

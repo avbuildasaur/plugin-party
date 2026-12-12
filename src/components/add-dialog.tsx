@@ -2,8 +2,8 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { currentUser, useParty } from "@/lib/store";
 import type { Category, Daw, PriceType } from "@/lib/types";
-import { CATEGORIES, CATEGORY_LABEL, DAW_LABEL, PRICE_LABEL, pluginLines } from "@/lib/types";
-import { FieldLabel, GhostButton, PluginArt, PrimaryButton, SelectInput, TextInput } from "./ui";
+import { CATEGORIES, CATEGORY_LABEL, DAW_LABEL, PRICE_LABEL } from "@/lib/types";
+import { FieldLabel, GhostButton, PluginArt, PluginBlurb, PrimaryButton, SelectInput, TextInput } from "./ui";
 
 const PRICES: PriceType[] = ["free", "paid", "free_tier"];
 const DAWS: Daw[] = ["all", "logic", "ableton", "protools", "vst", "au"];
@@ -195,13 +195,7 @@ export function AddDialog({ open, onClose }: { open: boolean; onClose: () => voi
                 <p className="text-sm text-muted">{selected.maker}</p>
               </div>
             </div>
-            <p className="mt-3 text-sm leading-snug text-muted">
-              {pluginLines(selected).map((line) => (
-                <span key={line} className="block">
-                  {line}
-                </span>
-              ))}
-            </p>
+            <PluginBlurb plugin={selected} className="mt-3" />
           </div>
         ) : (
           <p className="mt-4 text-sm text-muted">

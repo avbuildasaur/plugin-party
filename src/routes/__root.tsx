@@ -1,6 +1,5 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
-import { SupabaseAuthBoundary } from "@/components/supabase-auth-boundary";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import appCss from "../styles.css?url";
 
@@ -35,9 +34,7 @@ export const Route = createRootRoute({
       <body className="bg-bg text-fg">
         <PreviewHostBridge />
         <AuthProvider>
-          <SupabaseAuthBoundary>
-            <Outlet />
-          </SupabaseAuthBoundary>
+          <Outlet />
         </AuthProvider>
         <Scripts />
       </body>

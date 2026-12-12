@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Avatar, GhostButton, PrimaryButton, TextInput } from "@/components/ui";
 import { formatMatch, matchScore, totalRanked } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
+import { useSupabaseAuth } from "@/lib/supabase-auth";
 
 export const Route = createFileRoute("/friends")({
   component: FriendsPage,
@@ -16,6 +17,9 @@ function FriendsPage() {
   const removeFriend = useParty((state) => state.removeFriend);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+  const { user: account, loading } = useSupabaseAuth();
+  if (loading) return null;
+  if (!account) return <Navigate to="/browse" replace />;
   const friends = user.friends
     .map((id) => users.find((person) => person.id === id))
     .filter((person): person is NonNullable<typeof person> => Boolean(person));

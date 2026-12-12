@@ -67,7 +67,7 @@ export function PluginArt({
   return (
     <div className={cn("relative shrink-0 overflow-hidden border-2 border-line bg-[#0c1018]", className)}>
       {src ? (
-        <img src={src} alt="" className="h-full w-full object-contain" />
+        <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />
       ) : (
         <span className="grid h-full w-full place-items-center bg-indigo/30 font-display text-2xl font-bold text-tan">
           {plugin.name.slice(0, 1)}
@@ -89,12 +89,8 @@ export function PluginArt({
 
 export function PluginBlurb({ plugin, className }: { plugin: Plugin; className?: string }) {
   return (
-    <p className={cn("text-sm leading-snug text-muted", className)}>
-      {pluginLines(plugin).map((line, index) => (
-        <span key={index} className="block">
-          {line}
-        </span>
-      ))}
+    <p className={cn("w-full text-sm leading-relaxed text-muted", className)}>
+      {pluginLines(plugin).join(" ")}
     </p>
   );
 }

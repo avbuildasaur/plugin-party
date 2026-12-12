@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Avatar } from "@/components/ui";
 import { formatStamp, friendFeed } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
+import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { CATEGORY_LABEL } from "@/lib/types";
 
 export const Route = createFileRoute("/feed")({
@@ -37,6 +38,31 @@ type Activity =
       title: string;
       pluginIds: string[];
       reason: "friend" | "follow";
+    }
+  | {
+      kind: "note";
+      id: string;
+      timestamp: number;
+      userId: string;
+      pluginId: string;
+      body: string;
+    }
+  | {
+      kind: "guide";
+      id: string;
+      timestamp: number;
+      userId: string;
+      pluginId: string;
+      title: string;
+      body: string;
+    }
+  | {
+      kind: "clip";
+      id: string;
+      timestamp: number;
+      userId: string;
+      pluginId: string;
+      title: string;
     };
 
 function partyId(id: string): string {
@@ -48,6 +74,10 @@ function FeedPage() {
   const users = useParty((state) => state.users);
   const plugins = useParty((state) => state.plugins);
   const feed = useParty((state) => state.feed);
+  const notes = useParty((state) => state.pluginNotes ?? []);
+  const guides = useParty((state) => state.pluginGuides ?? []);
+  const clips = useParty((state) => state.pluginClips ?? []);
+  const { user: account, loading } = useSupabaseAuth();
   const rankingItems = friendFeed(feed, user);
   const [sounds, setSounds] = useState<SoundRow[]>([]);
 
@@ -69,6 +99,8 @@ function FeedPage() {
   const friendIds = new Set(user.friends);
   const followed = new Set(user.followedPlugins ?? []);
 
+  const visible = (userId: string, pluginId: string) => friendIds.has(userId) || followed.has(pluginId);
+
   const activities: Activity[] = [
     ...rankingItems.map(
       (item): Activity => ({
@@ -80,6 +112,31 @@ function FeedPage() {
         category: item.category,
         rank: item.rank,
       }),
+    ),
+    ...notes.flatMap((item): Activity[] =>
+      visible(item.userId, item.pluginId)
+        ? [{ kind: "note", id: item.id, timestamp: item.createdAt, userId: item.userId, pluginId: item.pluginId, body: item.body }]
+        : [],
+    ),
+    ...guides.flatMap((item): Activity[] =>
+      visible(item.userId, item.pluginId)
+        ? [
+            {
+              kind: "guide",
+              id: item.id,
+              timestamp: item.createdAt,
+              userId: item.userId,
+              pluginId: item.pluginId,
+              title: item.title,
+              body: item.body,
+            },
+          ]
+        : [],
+    ),
+    ...clips.flatMap((item): Activity[] =>
+      visible(item.userId, item.pluginId)
+        ? [{ kind: "clip", id: item.id, timestamp: item.createdAt, userId: item.userId, pluginId: item.pluginId, title: item.title }]
+        : [],
     ),
     ...sounds.flatMap((sound): Activity[] => {
       const actorId = partyId(sound.user_id);
@@ -101,18 +158,21 @@ function FeedPage() {
     }),
   ].sort((a, b) => b.timestamp - a.timestamp);
 
+  if (loading) return null;
+  if (!account) return <Navigate to="/browse" replace />;
+
   return (
     <Shell>
       <div className="mx-auto max-w-3xl">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Friends</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">Feed</h1>
         <p className="mt-2 text-sm text-muted">
-          Rankings, new sounds from friends, and sounds that tag plugins you follow.
+          Rankings, notes, guides, and clips from friends, plus sounds on plugins you follow.
         </p>
 
         {activities.length === 0 ? (
           <p className="mt-8 text-sm text-muted">
-            Nothing yet. Rank a plugin, follow one, or have a friend upload a sound.
+            Nothing yet. Rank a plugin, follow one, or have a friend post a note, guide, or clip.
           </p>
         ) : (
           <ol className="mt-6 flex flex-col gap-2">
@@ -140,6 +200,40 @@ function FeedPage() {
                           <span className="font-semibold tabular-nums">#{item.rank}</span> in {category}.
                         </p>
                         <p className="text-xs text-muted">{formatStamp(item.timestamp)}</p>
+                      </div>
+                    </div>
+                  </li>
+                );
+              }
+
+              if (item.kind === "note" || item.kind === "guide" || item.kind === "clip") {
+                const plugin = plugins.find((entry) => entry.id === item.pluginId);
+                const pluginName = plugin?.name ?? "a plugin";
+                const verb = item.kind === "note" ? "wrote a note on" : item.kind === "guide" ? "published a guide for" : "posted a clip of";
+                return (
+                  <li key={item.id} className="border-2 border-line bg-surface px-4 py-3">
+                    <div className="flex items-start gap-3">
+                      <Avatar name={name} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm leading-6">
+                          <span className="font-semibold">{name}</span> {verb}{" "}
+                          {plugin ? (
+                            <Link to="/plugin/$pluginId" params={{ pluginId: plugin.id }} className="font-semibold text-lime">
+                              {pluginName}
+                            </Link>
+                          ) : (
+                            pluginName
+                          )}
+                          .
+                        </p>
+                        {item.kind === "guide" ? (
+                          <p className="mt-1 font-display text-xl font-bold tracking-tight">{item.title}</p>
+                        ) : null}
+                        {item.kind === "clip" ? <p className="mt-1 text-sm text-tan">{item.title}</p> : null}
+                        {item.kind !== "clip" ? (
+                          <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-sm leading-relaxed text-fg">{item.body}</p>
+                        ) : null}
+                        <p className="mt-2 text-xs text-muted">{formatStamp(item.timestamp)}</p>
                       </div>
                     </div>
                   </li>

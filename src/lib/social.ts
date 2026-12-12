@@ -8,6 +8,7 @@ import type {
   PriceType,
   RankEntry,
   User,
+  Vote,
 } from "./types";
 import { CATEGORIES } from "./types";
 import { formatFireScore } from "./ranking";
@@ -112,26 +113,20 @@ export interface BoardRow {
   count: number;
 }
 
+export function contributorPoints(votes: Vote[], userId: string, period: Period, now: number): number {
+  const cutoff = period === "week" ? now - WEEK : period === "month" ? now - MONTH : 0;
+  return votes.filter((vote) => vote.authorId === userId && vote.createdAt >= cutoff).length;
+}
+
 export function leaderboard(
   users: User[],
-  options: { category: Category | "all"; period: Period; now: number },
+  votes: Vote[],
+  options: { period: Period; now: number },
 ): BoardRow[] {
-  const cutoff =
-    options.period === "week"
-      ? options.now - WEEK
-      : options.period === "month"
-        ? options.now - MONTH
-        : 0;
-  const categories = options.category === "all" ? CATEGORIES : [options.category];
-  const rows = users.map((user) => {
-    let count = 0;
-    for (const category of categories) {
-      for (const ranking of user.rankings[category]) {
-        if (ranking.rankedAt >= cutoff) count += 1;
-      }
-    }
-    return { user, count };
-  });
+  const rows = users.map((user) => ({
+    user,
+    count: contributorPoints(votes, user.id, options.period, options.now),
+  }));
   rows.sort((a, b) => b.count - a.count || a.user.name.localeCompare(b.user.name));
   return rows.slice(0, 20);
 }

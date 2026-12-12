@@ -1,14 +1,17 @@
-import { useState } from 'react';
-import { signInWithMagicLink, signInWithEthereum, signInWithSolana, setDevUser } from '@/lib/supabase-auth';
+import { useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
+import { GhostButton, PrimaryButton, TextInput } from "@/components/ui";
+import { useParty } from "@/lib/store";
+import { setDevUser, signInWithEthereum, signInWithMagicLink, signInWithSolana } from "@/lib/supabase-auth";
 
-export function AuthGate({ children }: { children: React.ReactNode }) {
-  const [email, setEmail] = useState('');
+export function AuthGate() {
+  const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleMagic = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleMagic = async (event: FormEvent) => {
+    event.preventDefault();
     if (!email.trim()) return;
     setLoading(true);
     setError(null);
@@ -18,103 +21,84 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     else setSent(true);
   };
 
-  const handleWallet = async (kind: 'ethereum' | 'solana') => {
+  const handleWallet = async (kind: "ethereum" | "solana") => {
     setLoading(true);
     setError(null);
-    const fn = kind === 'ethereum' ? signInWithEthereum : signInWithSolana;
+    const fn = kind === "ethereum" ? signInWithEthereum : signInWithSolana;
     const { error: err } = await fn();
     setLoading(false);
     if (err) setError(err.message);
   };
 
-  if (sent) {
-    return (
-      <div className="min-h-screen bg-[#0d0d0d] text-white flex items-center justify-center p-6">
-        <div className="max-w-sm text-center">
-          <h1 className="text-2xl font-bold text-[#4ade80] mb-4">Check your email</h1>
-          <p className="text-gray-300">
-            We sent a magic link to <strong>{email}</strong>. Click it to sign in.
-          </p>
-        </div>
-      </div>
-    );
-  }
+  const enterAs = (id: "ankit" | "alexis") => {
+    useParty.getState().switchUser(id);
+    setDevUser(id);
+  };
 
   return (
-    <div className="min-h-screen bg-[#0d0d0d] text-white flex items-center justify-center p-6">
-      <div className="w-full max-w-sm space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold text-[#4ade80]">Plugin Party</h1>
-          <p className="text-gray-400 text-sm mt-1">Sign in with email or a wallet</p>
-        </div>
+    <div className="grid min-h-dvh place-items-center bg-bg px-4 py-10 text-fg">
+      <div className="w-full max-w-md border-2 border-line bg-surface p-6 sm:p-8">
+        <Link to="/browse" className="text-sm font-medium text-muted hover:text-fg">
+          Back to browse
+        </Link>
+        <p className="mt-6 text-xs font-medium uppercase tracking-[0.16em] text-muted">Account</p>
+        <h1 className="font-display text-4xl font-bold tracking-tight">
+          Plugin<span className="text-lime">Party</span>
+        </h1>
 
-        <form onSubmit={handleMagic} className="space-y-3">
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className="w-full bg-[#1a1a1a] border border-gray-700 px-4 py-3 rounded"
-            required
-          />
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-[#4ade80] text-black font-bold py-3 rounded disabled:opacity-50"
-          >
-            {loading ? 'Sending…' : 'Send magic link'}
-          </button>
-        </form>
+        {sent ? (
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Magic link sent to <span className="font-semibold text-fg">{email}</span>. Open it to finish signing in.
+          </p>
+        ) : (
+          <>
+            <p className="mt-2 text-sm text-muted">Sign in with email or a wallet.</p>
+            <form onSubmit={handleMagic} className="mt-6 flex flex-col gap-3">
+              <TextInput
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@example.com"
+                aria-label="Email"
+                required
+              />
+              <PrimaryButton type="submit" disabled={loading} className="w-full">
+                {loading ? "Sending…" : "Send magic link"}
+              </PrimaryButton>
+            </form>
 
-        <div className="flex items-center gap-3 text-gray-500 text-xs">
-          <div className="flex-1 h-px bg-gray-700" />
-          or
-          <div className="flex-1 h-px bg-gray-700" />
-        </div>
+            <div className="my-5 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+              <div className="h-0.5 flex-1 bg-line" />
+              or
+              <div className="h-0.5 flex-1 bg-line" />
+            </div>
 
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => handleWallet('ethereum')}
-            disabled={loading}
-            className="w-full bg-[#1a1a1a] border border-gray-700 hover:border-[#4ade80] text-white py-3 rounded font-medium disabled:opacity-50"
-          >
-            Sign in with Ethereum wallet
-          </button>
-          <button
-            type="button"
-            onClick={() => handleWallet('solana')}
-            disabled={loading}
-            className="w-full bg-[#1a1a1a] border border-gray-700 hover:border-[#4ade80] text-white py-3 rounded font-medium disabled:opacity-50"
-          >
-            Sign in with Solana wallet
-          </button>
-        </div>
+            <div className="flex flex-col gap-2">
+              <GhostButton type="button" onClick={() => void handleWallet("ethereum")} disabled={loading} className="w-full">
+                Sign in with Ethereum wallet
+              </GhostButton>
+              <GhostButton type="button" onClick={() => void handleWallet("solana")} disabled={loading} className="w-full">
+                Sign in with Solana wallet
+              </GhostButton>
+            </div>
 
-        {error && <p className="text-red-400 text-sm">{error}</p>}
+            <div className="mt-6 border-t-2 border-line pt-5">
+              <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Dev testing</p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <GhostButton type="button" onClick={() => enterAs("ankit")}>
+                  I'm Ankit
+                </GhostButton>
+                <GhostButton type="button" onClick={() => enterAs("alexis")}>
+                  I'm Alexis
+                </GhostButton>
+              </div>
+            </div>
+          </>
+        )}
 
-        <div className="pt-4 border-t border-gray-800">
-          <p className="text-xs text-gray-500 mb-2">Dev testing</p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setDevUser('ankit')}
-              className="flex-1 bg-yellow-500/20 border border-yellow-500/40 text-yellow-300 py-2.5 rounded font-medium text-sm"
-            >
-              I'm Ankit
-            </button>
-            <button
-              type="button"
-              onClick={() => setDevUser('alexis')}
-              className="flex-1 bg-yellow-500/20 border border-yellow-500/40 text-yellow-300 py-2.5 rounded font-medium text-sm"
-            >
-              I'm Alexis
-            </button>
-          </div>
-        </div>
-
-        <p className="text-xs text-gray-500">
-          Wallet sign-in uses a secure message signature (SIWE / SIWS). No private keys leave your wallet.
+        {error ? <p className="mt-4 text-sm font-medium text-tan">{error}</p> : null}
+        <p className="mt-5 text-sm text-muted">
+          Wallet sign-in uses a message signature. No private keys leave your wallet.
         </p>
       </div>
     </div>

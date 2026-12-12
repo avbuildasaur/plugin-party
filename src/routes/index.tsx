@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { AddDialog } from "@/components/add-dialog";
 import { Shell } from "@/components/shell";
@@ -7,6 +7,7 @@ import { CategoryButton, MakerLink, Pill, PluginArt, PluginBlurb, PrimaryButton,
 import { explainRanking } from "@/lib/ranking";
 import { standings } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
+import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { CATEGORIES, CATEGORY_LABEL, type PriceFilter } from "@/lib/types";
 
 export const Route = createFileRoute("/")({
@@ -20,6 +21,7 @@ const FILTERS: { id: PriceFilter; label: string }[] = [
 ];
 
 function BoardPage() {
+  const { user: account, loading } = useSupabaseAuth();
   const [adding, setAdding] = useState(false);
   const user = useParty(currentUser);
   const plugins = useParty((state) => state.plugins);
@@ -29,6 +31,16 @@ function BoardPage() {
   const setPriceFilter = useParty((state) => state.setPriceFilter);
   const rows = standings(user, plugins, category, priceFilter);
   const names = new Map(plugins.map((plugin) => [plugin.id, plugin.name]));
+
+  if (loading) {
+    return (
+      <Shell>
+        <p className="text-sm text-muted">Loading…</p>
+      </Shell>
+    );
+  }
+
+  if (!account) return <Navigate to="/browse" replace />;
 
   return (
     <Shell>

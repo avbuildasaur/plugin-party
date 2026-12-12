@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { commitInsertion, touchStreak } from "./ranking";
 import { seedFeed, seedPlugins, seedUsers } from "./seed";
-import type { Category, Daw, FeedItem, Plugin, PriceFilter, PriceType, User } from "./types";
+import type { Category, Daw, FeedItem, Plugin, PluginClipPost, PluginGuide, PluginNote, PostKind, PriceFilter, PriceType, User, Vote } from "./types";
 
 export interface NewPluginInput {
   name: string;
@@ -31,6 +31,19 @@ interface PartyState {
   addFriend: (email: string) => { ok: true } | { ok: false; error: string };
   removeFriend: (friendId: string) => void;
   toggleFollowPlugin: (pluginId: string) => void;
+  pluginNotes: PluginNote[];
+  pluginGuides: PluginGuide[];
+  pluginClips: PluginClipPost[];
+  addPluginNote: (pluginId: string, body: string) => void;
+  addPluginGuide: (pluginId: string, title: string, body: string) => void;
+  addPluginClip: (post: PluginClipPost) => void;
+  recordStreak: () => void;
+  votes: Vote[];
+  toggleVote: (postId: string, kind: PostKind, authorId: string) => void;
+}
+
+function bumpStreak(users: User[], userId: string, now: number): User[] {
+  return users.map((user) => (user.id === userId ? { ...user, streak: touchStreak(user.streak, now) } : user));
 }
 
 function slugId(name: string): string {
@@ -39,6 +52,10 @@ function slugId(name: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
   return base || "plugin";
+}
+
+function partyUserId(id: string): string {
+  return id.startsWith("dev-") ? id.slice(4) : id;
 }
 
 export const useParty = create<PartyState>()(
@@ -147,6 +164,68 @@ export const useParty = create<PartyState>()(
           }),
         }));
       },
+      pluginNotes: [],
+      pluginGuides: [],
+      pluginClips: [],
+      addPluginNote: (pluginId, body) => {
+        const text = body.trim();
+        if (!text) return;
+        const note: PluginNote = {
+          id: `note-${Date.now().toString(36)}`,
+          pluginId,
+          userId: get().currentUserId,
+          body: text,
+          createdAt: Date.now(),
+        };
+        set((current) => ({
+          pluginNotes: [note, ...(current.pluginNotes ?? [])],
+          users: bumpStreak(current.users, note.userId, note.createdAt),
+        }));
+      },
+      addPluginGuide: (pluginId, title, body) => {
+        const text = body.trim();
+        const heading = title.trim();
+        if (!text || !heading) return;
+        const guide: PluginGuide = {
+          id: `guide-${Date.now().toString(36)}`,
+          pluginId,
+          userId: get().currentUserId,
+          title: heading,
+          body: text,
+          createdAt: Date.now(),
+        };
+        set((current) => ({
+          pluginGuides: [guide, ...(current.pluginGuides ?? [])],
+          users: bumpStreak(current.users, guide.userId, guide.createdAt),
+        }));
+      },
+      addPluginClip: (post) => {
+        const known = get().users.some((user) => user.id === post.userId);
+        const userId = known ? post.userId : get().currentUserId;
+        set((current) => ({
+          pluginClips: [post, ...(current.pluginClips ?? []).filter((item) => item.id !== post.id)],
+          users: bumpStreak(current.users, userId, post.createdAt),
+        }));
+      },
+      recordStreak: () => {
+        const meId = get().currentUserId;
+        const now = Date.now();
+        set((current) => ({ users: bumpStreak(current.users, meId, now) }));
+      },
+      votes: [],
+      toggleVote: (postId, kind, authorId) => {
+        const voterId = get().currentUserId;
+        const author = partyUserId(authorId);
+        if (!postId || voterId === author) return;
+        set((current) => {
+          const votes = current.votes ?? [];
+          const existing = votes.find((vote) => vote.postId === postId && vote.voterId === voterId);
+          if (existing) return { votes: votes.filter((vote) => vote !== existing) };
+          return {
+            votes: [...votes, { postId, kind, authorId: author, voterId, createdAt: Date.now() }],
+          };
+        });
+      },
     }),
     {
       name: "plugin-party-v8",
@@ -155,6 +234,10 @@ export const useParty = create<PartyState>()(
         plugins: state.plugins,
         feed: state.feed,
         currentUserId: state.currentUserId,
+        pluginNotes: state.pluginNotes,
+        pluginGuides: state.pluginGuides,
+        pluginClips: state.pluginClips,
+        votes: state.votes,
       }),
     },
   ),

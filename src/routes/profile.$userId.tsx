@@ -12,7 +12,9 @@ function ProfilePage() {
   const { userId } = Route.useParams();
   const users = useParty((state) => state.users);
   const plugins = useParty((state) => state.plugins);
+  const votes = useParty((state) => state.votes ?? []);
   const person = users.find((user) => user.id === userId);
+  const points = person ? votes.filter((vote) => vote.authorId === person.id).length : 0;
 
   const name =
     person?.name ??
@@ -32,7 +34,9 @@ function ProfilePage() {
           </div>
         </div>
         {person ? (
-          <p className="mt-4 text-sm text-muted">{totalRanked(person)} plugins ranked</p>
+          <p className="mt-4 text-sm text-muted">
+            {points} {points === 1 ? "point" : "points"} from upvotes · {totalRanked(person)} plugins ranked
+          </p>
         ) : (
           <p className="mt-4 text-sm text-muted">This producer hasn't ranked in the local catalog yet.</p>
         )}

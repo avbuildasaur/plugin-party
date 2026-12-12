@@ -32,7 +32,7 @@ function BoardPage() {
 
   return (
     <Shell>
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto w-full max-w-4xl">
         <div className="mb-6 flex items-end justify-between gap-3">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{user.name}'s board</p>
@@ -106,8 +106,8 @@ function BoardPage() {
                       </div>
                     </div>
                   </div>
-                  <PluginBlurb plugin={row.plugin} className="mt-3" />
-                  <p className="mt-2 text-sm text-violet">
+                  <PluginBlurb plugin={row.plugin} className="mt-3 w-full" />
+                  <p className="mt-2 w-full text-sm text-violet">
                     {explainRanking(row.ranking, (id) => names.get(id) ?? "a plugin")}
                   </p>
                 </Link>

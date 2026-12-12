@@ -72,7 +72,7 @@ Over time this becomes a discovery surface filtered by the producers you already
 - Supabase for auth, database, and audio storage
 - Tailwind for the UI
 
-Dark theme, bold type, lime and tan accents. Built for people who spend more time in a DAW than in a terminal.
+Built for people who spend more time in a DAW than in a terminal.
 
 ## Running it locally
 

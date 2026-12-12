@@ -57,6 +57,8 @@ export interface User {
   friends: string[];
   /** Plugin ids this producer is watching for new sounds. */
   followedPlugins?: string[];
+  /** Hide gas points and omit from contributor and streak boards. */
+  behindTheScenes?: boolean;
 }
 
 export interface PluginNote {
@@ -84,7 +86,7 @@ export interface PluginClipPost {
   createdAt: number;
 }
 
-export type PostKind = "note" | "guide" | "clip" | "sound";
+export type PostKind = "note" | "guide" | "clip" | "sound" | "ranking";
 
 export interface Vote {
   postId: string;

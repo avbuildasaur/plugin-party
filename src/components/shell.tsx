@@ -6,7 +6,7 @@ import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
 import { cn } from "./ui";
 
 const NAV = [
-  { to: "/", label: "Board", icon: LayoutGrid, exact: true },
+  { to: "/", label: "Contributions", icon: LayoutGrid, exact: true },
   { to: "/browse", label: "Browse", icon: Search, exact: false },
   { to: "/feed", label: "Feed", icon: AudioLines, exact: false },
   { to: "/friends", label: "Friends", icon: Users, exact: false },

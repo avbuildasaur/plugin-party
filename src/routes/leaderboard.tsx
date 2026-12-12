@@ -21,9 +21,13 @@ function LeaderboardPage() {
   const { user: account } = useSupabaseAuth();
   const users = useParty((state) => state.users);
   const votes = useParty((state) => state.votes ?? []);
+  const notes = useParty((state) => state.pluginNotes ?? []);
+  const guides = useParty((state) => state.pluginGuides ?? []);
+  const clips = useParty((state) => state.pluginClips ?? []);
   const currentUserId = useParty((state) => state.currentUserId);
   const [period, setPeriod] = useState<Period>("all");
-  const rows = leaderboard(users, votes, { period, now: Date.now() });
+  const posts = [...notes, ...guides, ...clips];
+  const rows = leaderboard(users, votes, posts, { period, now: Date.now() });
 
   return (
     <Shell>

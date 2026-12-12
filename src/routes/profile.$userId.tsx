@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Avatar } from "@/components/ui";
+import { contributorPoints, totalRanked } from "@/lib/social";
 import { useParty } from "@/lib/store";
-import { totalRanked } from "@/lib/social";
 
 export const Route = createFileRoute("/profile/$userId")({
   component: ProfilePage,
@@ -13,8 +13,15 @@ function ProfilePage() {
   const users = useParty((state) => state.users);
   const plugins = useParty((state) => state.plugins);
   const votes = useParty((state) => state.votes ?? []);
+  const notes = useParty((state) => state.pluginNotes ?? []);
+  const guides = useParty((state) => state.pluginGuides ?? []);
+  const clips = useParty((state) => state.pluginClips ?? []);
+  const currentUserId = useParty((state) => state.currentUserId);
+  const setBehindTheScenes = useParty((state) => state.setBehindTheScenes);
   const person = users.find((user) => user.id === userId);
-  const points = person ? votes.filter((vote) => vote.authorId === person.id).length : 0;
+  const posts = [...notes, ...guides, ...clips];
+  const points = person ? contributorPoints(person, votes, posts, "all", Date.now()) : 0;
+  const mine = person?.id === currentUserId;
 
   const name =
     person?.name ??
@@ -24,7 +31,7 @@ function ProfilePage() {
     <Shell>
       <div className="mx-auto max-w-3xl">
         <Link to="/" className="text-sm font-medium text-muted hover:text-fg">
-          Back to board
+          Back to contributions
         </Link>
         <div className="mt-6 flex items-center gap-4">
           <Avatar name={name} />
@@ -34,12 +41,36 @@ function ProfilePage() {
           </div>
         </div>
         {person ? (
-          <p className="mt-4 text-sm text-muted">
-            {points} {points === 1 ? "point" : "points"} from upvotes · {totalRanked(person)} plugins ranked
-          </p>
+          person.behindTheScenes ? (
+            <p className="mt-4 text-sm text-muted">
+              {mine
+                ? "You're contributing behind the scenes. Gas points stay off this profile and off the public boards."
+                : "Contributing behind the scenes."}
+            </p>
+          ) : (
+            <p className="mt-4 text-sm text-muted">
+              {points} {points === 1 ? "gas point" : "gas points"} · {totalRanked(person)} plugins ranked
+            </p>
+          )
         ) : (
           <p className="mt-4 text-sm text-muted">This producer hasn't ranked in the local catalog yet.</p>
         )}
+        {mine && person ? (
+          <label className="mt-4 flex items-start gap-3 border-2 border-line bg-surface px-4 py-3 text-sm">
+            <input
+              type="checkbox"
+              checked={Boolean(person.behindTheScenes)}
+              onChange={(event) => setBehindTheScenes(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-lime"
+            />
+            <span>
+              <span className="font-semibold">Stay behind the scenes</span>
+              <span className="mt-1 block text-muted">
+                Keep contributing without showing gas points here, and stay off the contributor and streak boards.
+              </span>
+            </span>
+          </label>
+        ) : null}
 
         {person && (person.followedPlugins ?? []).length > 0 && (
           <section className="mt-8">

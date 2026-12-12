@@ -6,7 +6,7 @@
 
 Plugin Party is a place for producers and audio engineers to find tools through people they know. Hear what friends are making, keep up with the plugins they use, and learn how those tools actually sound in real sessions.
 
-The main loop is discovery: browse the catalog, follow plugins, read notes and guides from other producers, and gas up the contributions that helped you. Rankings and streaks keep that helpful activity going.
+The main loop is discovery: browse the catalog, follow plugins, read notes and guides from other producers, and gas up the contributions that helped you. Contributions and streaks keep that helpful activity going.
 
 ## How it works
 
@@ -14,7 +14,7 @@ The main loop is discovery: browse the catalog, follow plugins, read notes and g
 2. **Follow plugins** — Watch tools you’re curious about.
 3. **Contribute** — Leave a note, write a short guide, upload a clip, or share a sound tagged to the plugins you used.
 4. **Gas it up** — Flame the notes, guides, clips, and sounds that were useful. You can’t gas up your own.
-5. **Rank and keep a streak** — Compare plugins head-to-head. Rankings and streaks make useful contributions visible and worth repeating.
+5. **Contribute and keep a streak** — Rank a plugin, leave a note, or post a clip. Contributions and streaks make useful participation visible and worth repeating.
 6. **Watch the feed** — Rankings, friend posts, and sounds that tag plugins you follow.
 
 ## What you can do right now
@@ -38,18 +38,21 @@ Plugin pages collect what people know about a tool:
 - **Clips** — a short example of the plugin in use.
 - **Sounds** — audio tagged to one or more plugins.
 
-Anyone signed in can gas up someone else’s contribution. Each gas is one point. The Ranks page lists the top 20 producers by points received, with week, month, and all-time views.
+Anyone signed in can gas up someone else’s contribution. Each gas is one point. A post starts at 1, because posting it counts as gassing up your own. Ranking a plugin also counts as 1 point. The Ranks page lists the top 20 producers by points received, with week, month, and all-time views.
 
-## Rankings and Streaks
+You can stay behind the scenes. That keeps gas points off your profile and leaves you off the contributor and streak boards. You can still rank, post, and gas up other people.
 
-Rankings and streaks are ways to keep useful contributions going, not just a private scoreboard.
+## Contributions and Streaks
 
-Comparing plugins head-to-head gives the community a clearer signal of what people actually reach for. Streaks reward showing up and leaving notes, guides, clips, and rankings over time. Both make helpful participation visible.
+Contributions and streaks are ways to keep useful participation going, not just a private scoreboard.
+
+Comparing plugins head-to-head gives the community a clearer signal of what people actually reach for. A ranking is a contribution: it is worth 1 gas point. Streaks reward showing up and leaving notes, guides, clips, and rankings over time. Both make helpful participation visible.
 
 - A short series of “which is better?” questions places a plugin in your ordered list for that category.
 - Strength shows as 1–5 fire emojis.
 - Rankings stay per category. Your EQ list doesn’t touch your reverb list.
 - Streaks track consistent ranking and contributing so useful activity doesn’t fade after one post.
+- Profiles show how gassed up a producer is, unless they chose to stay behind the scenes.
 
 ## Categories
 

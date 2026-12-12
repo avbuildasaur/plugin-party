@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { commitInsertion, touchStreak } from "./ranking";
+import { rankingVoteId } from "./social";
 import { seedFeed, seedPlugins, seedUsers } from "./seed";
 import type { Category, Daw, FeedItem, Plugin, PluginClipPost, PluginGuide, PluginNote, PostKind, PriceFilter, PriceType, User, Vote } from "./types";
 
@@ -40,6 +41,8 @@ interface PartyState {
   recordStreak: () => void;
   votes: Vote[];
   toggleVote: (postId: string, kind: PostKind, authorId: string) => void;
+  gasOwnPost: (postId: string, kind: PostKind) => void;
+  setBehindTheScenes: (value: boolean) => void;
 }
 
 function bumpStreak(users: User[], userId: string, now: number): User[] {
@@ -56,6 +59,12 @@ function slugId(name: string): string {
 
 function partyUserId(id: string): string {
   return id.startsWith("dev-") ? id.slice(4) : id;
+}
+
+function selfVote(votes: Vote[] | undefined, postId: string, kind: PostKind, userId: string, createdAt: number): Vote[] {
+  const list = votes ?? [];
+  if (list.some((vote) => vote.postId === postId && vote.voterId === userId)) return list;
+  return [...list, { postId, kind, authorId: userId, voterId: userId, createdAt }];
 }
 
 export const useParty = create<PartyState>()(
@@ -120,6 +129,18 @@ export const useParty = create<PartyState>()(
           }),
           feed: [feedItem, ...current.feed].slice(0, 50),
           activeCategory: plugin.category,
+          votes: previous
+            ? current.votes ?? []
+            : [
+                ...(current.votes ?? []).filter((vote) => vote.postId !== rankingVoteId(user.id, pluginId)),
+                {
+                  postId: rankingVoteId(user.id, pluginId),
+                  kind: "ranking" as const,
+                  authorId: user.id,
+                  voterId: user.id,
+                  createdAt: now,
+                },
+              ],
         }));
       },
       addFriend: (email) => {
@@ -180,6 +201,7 @@ export const useParty = create<PartyState>()(
         set((current) => ({
           pluginNotes: [note, ...(current.pluginNotes ?? [])],
           users: bumpStreak(current.users, note.userId, note.createdAt),
+          votes: selfVote(current.votes, note.id, "note", note.userId, note.createdAt),
         }));
       },
       addPluginGuide: (pluginId, title, body) => {
@@ -197,6 +219,7 @@ export const useParty = create<PartyState>()(
         set((current) => ({
           pluginGuides: [guide, ...(current.pluginGuides ?? [])],
           users: bumpStreak(current.users, guide.userId, guide.createdAt),
+          votes: selfVote(current.votes, guide.id, "guide", guide.userId, guide.createdAt),
         }));
       },
       addPluginClip: (post) => {
@@ -205,6 +228,7 @@ export const useParty = create<PartyState>()(
         set((current) => ({
           pluginClips: [post, ...(current.pluginClips ?? []).filter((item) => item.id !== post.id)],
           users: bumpStreak(current.users, userId, post.createdAt),
+          votes: selfVote(current.votes, post.id, "clip", userId, post.createdAt),
         }));
       },
       recordStreak: () => {
@@ -225,6 +249,19 @@ export const useParty = create<PartyState>()(
             votes: [...votes, { postId, kind, authorId: author, voterId, createdAt: Date.now() }],
           };
         });
+      },
+      gasOwnPost: (postId, kind) => {
+        const userId = get().currentUserId;
+        if (!postId) return;
+        set((current) => ({
+          votes: selfVote(current.votes, postId, kind, userId, Date.now()),
+        }));
+      },
+      setBehindTheScenes: (value) => {
+        const meId = get().currentUserId;
+        set((current) => ({
+          users: current.users.map((user) => (user.id === meId ? { ...user, behindTheScenes: value } : user)),
+        }));
       },
     }),
     {

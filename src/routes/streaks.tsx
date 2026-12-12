@@ -83,6 +83,7 @@ function StreaksPage() {
         <p className="mt-2 text-sm text-muted">Everyone on Plugin Party, ordered by their best run.</p>
         <ol className="mt-3 flex flex-col gap-2">
           {[...users]
+            .filter((person) => !person.behindTheScenes)
             .sort(
               (a, b) =>
                 b.streak.longest - a.streak.longest ||

@@ -47,7 +47,7 @@ function BoardPage() {
       <div className="mx-auto w-full max-w-4xl">
         <div className="mb-6 flex items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{user.name}'s board</p>
+            <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{user.name}'s contributions</p>
             <h1 className="font-display text-4xl font-bold tracking-tight">{CATEGORY_LABEL[category]}</h1>
           </div>
           <PrimaryButton type="button" onClick={() => setAdding(true)}>

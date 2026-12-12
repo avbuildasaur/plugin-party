@@ -379,6 +379,7 @@ function AudioSounds({ pluginId, pluginName }: { pluginId: string; pluginName: s
 
     setUploading(false);
     useParty.getState().recordStreak();
+    useParty.getState().gasOwnPost(sound.id, "sound");
     void load();
   };
 

@@ -4,6 +4,9 @@ import type {
   FeedItem,
   Period,
   Plugin,
+  PluginClipPost,
+  PluginGuide,
+  PluginNote,
   PriceFilter,
   PriceType,
   RankEntry,
@@ -113,20 +116,47 @@ export interface BoardRow {
   count: number;
 }
 
-export function contributorPoints(votes: Vote[], userId: string, period: Period, now: number): number {
+export function rankingVoteId(userId: string, pluginId: string): string {
+  return `ranking-${userId}-${pluginId}`;
+}
+
+export function contributorPoints(
+  user: User,
+  votes: Vote[],
+  posts: { id: string; userId: string; createdAt: number }[],
+  period: Period,
+  now: number,
+): number {
   const cutoff = period === "week" ? now - WEEK : period === "month" ? now - MONTH : 0;
-  return votes.filter((vote) => vote.authorId === userId && vote.createdAt >= cutoff).length;
+  const inPeriod = (timestamp: number) => timestamp >= cutoff;
+  const votePoints = votes.filter((vote) => vote.authorId === user.id && inPeriod(vote.createdAt)).length;
+  const missingSelf = posts.filter(
+    (post) =>
+      post.userId === user.id &&
+      inPeriod(post.createdAt) &&
+      !votes.some((vote) => vote.postId === post.id && vote.voterId === user.id),
+  ).length;
+  const rankings = CATEGORIES.flatMap((category) => user.rankings[category]);
+  const missingRanking = rankings.filter(
+    (entry) =>
+      inPeriod(entry.rankedAt) &&
+      !votes.some((vote) => vote.postId === rankingVoteId(user.id, entry.pluginId)),
+  ).length;
+  return votePoints + missingSelf + missingRanking;
 }
 
 export function leaderboard(
   users: User[],
   votes: Vote[],
+  posts: { id: string; userId: string; createdAt: number }[],
   options: { period: Period; now: number },
 ): BoardRow[] {
-  const rows = users.map((user) => ({
-    user,
-    count: contributorPoints(votes, user.id, options.period, options.now),
-  }));
+  const rows = users
+    .filter((user) => !user.behindTheScenes)
+    .map((user) => ({
+      user,
+      count: contributorPoints(user, votes, posts, options.period, options.now),
+    }));
   rows.sort((a, b) => b.count - a.count || a.user.name.localeCompare(b.user.name));
   return rows.slice(0, 20);
 }

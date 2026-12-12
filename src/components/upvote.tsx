@@ -41,8 +41,10 @@ export function UpvoteButton({
   const me = useParty((state) => state.currentUserId);
   const toggleVote = useParty((state) => state.toggleVote);
   const author = partyUserId(authorId);
-  const count = votes.filter((vote) => vote.postId === postId).length;
-  const mine = votes.some((vote) => vote.postId === postId && vote.voterId === me);
+  const stored = votes.filter((vote) => vote.postId === postId);
+  const hasSelf = stored.some((vote) => vote.voterId === author);
+  const count = stored.length + (hasSelf ? 0 : 1);
+  const mine = stored.some((vote) => vote.voterId === me);
   const own = Boolean(account) && me === author;
   const [pop, setPop] = useState(0);
 

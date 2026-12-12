@@ -2,34 +2,52 @@
 
 **Live:** [https://pluginparty.grok.me/](https://pluginparty.grok.me/)
 
-**Discover new plugins with friends.**
+**Discover plugins through your producer network.**
 
-Plugin Party is where producers and audio engineers rank the tools they actually use, hear what their friends are making, and find new plugins through people they trust.
+Plugin Party is a place for producers and audio engineers to find tools through people they know. Hear what friends are making, keep up with the plugins they use, and learn how those tools actually sound in real sessions.
 
-Instead of star ratings or endless forum threads, you compare plugins head-to-head. The app builds a personal ranking in each category, then shows you how your taste lines up with the producers you know. Sounds you and your friends upload become a living catalog of what those plugins sound like in real sessions.
+Ranking is still here if you want a personal board. The main loop is discovery: browse the catalog, follow plugins, read notes and guides from other producers, and gas up the contributions that helped you.
 
 ## How it works
 
-1. **Pick a category** — EQ, compressor, reverb, delay, saturation, limiter, or utility.
-2. **Rank by comparison** — Answer a few “which is better?” questions. The plugin lands in your ordered list.
-3. **See your board** — Clean rankings, fire-emoji strength, and community context.
-4. **Follow plugins** — Keep an eye on tools you’re curious about.
-5. **Upload sounds** — Tag the plugins you used and share what they actually sound like.
-6. **Watch the feed** — New rankings, friend uploads, and sounds that tag plugins you follow.
-
-Rankings are per category and per person. Your EQ list doesn’t touch your reverb list.
+1. **Browse the catalog** — EQ, compressor, reverb, delay, saturation, limiter, and utility. No account required.
+2. **Follow plugins** — Watch tools you’re curious about.
+3. **Contribute** — Leave a note, write a short guide, upload a clip, or share a sound tagged to the plugins you used.
+4. **Gas it up** — Flame the notes, guides, clips, and sounds that were useful. You can’t gas up your own.
+5. **Rank if you want** — Compare plugins head-to-head and keep a personal list per category.
+6. **Watch the feed** — Rankings, friend posts, and sounds that tag plugins you follow.
 
 ## What you can do right now
 
-- Sign in with a magic link or a wallet (Ethereum or Solana).
-- Rank plugins across seven categories with pairwise comparisons.
-- Add plugins to the catalog if they’re not already there.
-- Upload audio and tag the plugins you used on a track or sketch.
-- Follow plugins so you see when friends (or anyone) tag them in a new sound.
-- Browse profiles, see what people are following, and check the shared feed.
-- See match scores and how your rankings line up with friends.
+- Browse plugins and contributor ranks as a guest.
+- Sign in with Discord, a magic link, or a wallet (Ethereum or Solana).
+- Follow plugins so new sounds and posts around them show up for you.
+- Write notes and guides on a plugin page.
+- Upload clips and sounds, and tag the plugins you used.
+- Gas up useful contributions. The flame count is public.
+- Rank plugins with pairwise comparisons and keep a personal board.
+- See top contributors for the week, month, or all time.
+- Check the feed for rankings, notes, guides, clips, and friend uploads.
 
-The feed mixes ranking activity with sound activity: when a friend uploads something new, or when a plugin you follow gets tagged, it shows up.
+## Contributing and gas
+
+Plugin pages collect what people know about a tool:
+
+- **Notes** — short takes.
+- **Guides** — a title and a bit more detail.
+- **Clips** — a short example of the plugin in use.
+- **Sounds** — audio tagged to one or more plugins.
+
+Anyone signed in can gas up someone else’s contribution. Each gas is one point. The Ranks page lists the top 20 producers by points received, with week, month, and all-time views.
+
+## Ranking
+
+If you want a personal order, compare plugins head-to-head instead of inventing a score.
+
+- A short series of “which is better?” questions.
+- The plugin lands in your ordered list for that category.
+- Strength shows as 1–5 fire emojis.
+- Rankings stay per category. Your EQ list doesn’t touch your reverb list.
 
 ## Categories
 
@@ -41,34 +59,12 @@ The feed mixes ranking activity with sound activity: when a friend uploads somet
 - Limiter
 - Utility
 
-Every plugin carries maker, price type (free / paid / free tier), DAW compatibility, a short note on what it’s good at, and a link to the maker’s page.
-
-## Ranking
-
-People are better at saying which of two compressors they prefer than at inventing a number out of thin air. Plugin Party uses that:
-
-- A short series of head-to-head comparisons.
-- The plugin is inserted into your ordered list for that category.
-- You get a clear rank and a visual strength indicator (1–5 fire emojis).
-- An audit trail of the comparisons that put it there.
-
-The goal is a stable, meaningful order with as few questions as possible.
-
-## Sounds and discovery
-
-Sounds are public by default. Upload a clip, tag one or more plugins, and it becomes part of the conversation around those tools.
-
-- Friends see your uploads in the feed.
-- Anyone following a plugin sees when it’s tagged in a new sound.
-- Profiles show what you’re following.
-- The feed is the place where word-of-mouth happens — trusted people, real audio, specific tools.
-
-Over time this becomes a discovery surface filtered by the producers you already know and trust, rather than by algorithms or ads.
+Every plugin has a maker, price type (free / paid / free tier), DAW compatibility, a short note on what it’s good at, and a link to the maker’s page when we have one.
 
 ## Tech (for the curious)
 
 - React + TypeScript + TanStack Router
-- Zustand for local ranking and social state
+- Zustand for local ranking, posts, and votes
 - Supabase for auth, database, and audio storage
 - Tailwind for the UI
 
@@ -87,15 +83,14 @@ You’ll need a Supabase project configured for auth and the sounds bucket if yo
 
 ## Where we’re headed
 
-Plugin Party started as a ranking tool. It’s growing into a place where producers find tools through the people and the music they already trust.
+Plugin Party started as a ranking tool. It’s becoming a place where producers find tools through the people and the music they already trust.
 
 Next:
 
-- Richer curator signals (match scores, “people you know who love this”).
-- Better shared listening moments around sounds.
-- Deeper social discovery without losing the personal ranking core.
-- Mobile-friendly polish and more ways to surface what’s actually useful.
+- Richer curator signals from friends and match scores.
+- Better shared listening around sounds and clips.
+- More ways to surface useful notes and guides without burying the personal board.
 
 ---
 
-Made for producers who want better tools and fewer guesswork recommendations. Start with the board, rank a few plugins, follow one you’re curious about, and see what shows up.
+Made for producers who want better tools from people they trust. Start on Browse, open a plugin, and see what other producers left there.

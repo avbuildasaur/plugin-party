@@ -1,27 +1,37 @@
 # Plugin Party
 
-**Live prototype:** [https://pluginparty.grok.me/](https://pluginparty.grok.me/)
+**Live:** [https://pluginparty.grok.me/](https://pluginparty.grok.me/)
 
-**Discover and rank your favorite audio plugins with your producer friends.**
+**Discover new plugins with friends.**
 
-Plugin Party is a collaborative web app where music producers rank audio plugins by category using pairwise comparisons — the same idea as [Beli](https://beliapp.com) for restaurants, applied to plugins.
+Plugin Party is where producers and audio engineers rank the tools they actually use, hear what their friends are making, and find new plugins through people they trust.
 
-Instead of assigning a star rating out of nowhere, you compare plugins head-to-head. The app turns those comparisons into a personal ranking for each category and lets you see how your taste lines up with friends.
+Instead of star ratings or endless forum threads, you compare plugins head-to-head. The app builds a personal ranking in each category, then shows you how your taste lines up with the producers you know. Sounds you and your friends upload become a living catalog of what those plugins sound like in real sessions.
 
-## Why comparative ranking?
+## How it works
 
-People are bad at inventing absolute numbers ("this compressor is a 7.4") but good at saying which of two options they prefer. Plugin Party uses that:
+1. **Pick a category** — EQ, compressor, reverb, delay, saturation, limiter, or utility.
+2. **Rank by comparison** — Answer a few “which is better?” questions. The plugin lands in your ordered list.
+3. **See your board** — Clean rankings, fire-emoji strength, and community context.
+4. **Follow plugins** — Keep an eye on tools you’re curious about.
+5. **Upload sounds** — Tag the plugins you used and share what they actually sound like.
+6. **Watch the feed** — New rankings, friend uploads, and sounds that tag plugins you follow.
 
-1. Add a plugin (or pick one from the catalog).
-2. Answer a few "Which is better?" questions against plugins you already ranked in that category.
-3. The new plugin is inserted into your ordered list.
-4. You see a clean ranking (and, in the current prototype, a visual fire-emoji strength indicator).
+Rankings are per category and per person. Your EQ list doesn’t touch your reverb list.
 
-Rankings are **per category** and **per user**. Your EQ list is independent of your reverb list.
+## What you can do right now
+
+- Sign in with a magic link or a wallet (Ethereum or Solana).
+- Rank plugins across seven categories with pairwise comparisons.
+- Add plugins to the catalog if they’re not already there.
+- Upload audio and tag the plugins you used on a track or sketch.
+- Follow plugins so you see when friends (or anyone) tag them in a new sound.
+- Browse profiles, see what people are following, and check the shared feed.
+- See match scores and how your rankings line up with friends.
+
+The feed mixes ranking activity with sound activity: when a friend uploads something new, or when a plugin you follow gets tagged, it shows up.
 
 ## Categories
-
-Seven fixed categories, each with its own ranking:
 
 - EQ
 - Compressor
@@ -31,39 +41,38 @@ Seven fixed categories, each with its own ranking:
 - Limiter
 - Utility
 
-Plugins are tagged with maker, price type (free / paid / free tier), and DAW compatibility.
+Every plugin carries maker, price type (free / paid / free tier), DAW compatibility, a short note on what it’s good at, and a link to the maker’s page.
 
-## Current status
+## Ranking
 
-This is a **Phase 1 prototype** focused on a fully usable ranking loop with four hardcoded demo users:
+People are better at saying which of two compressors they prefer than at inventing a number out of thin air. Plugin Party uses that:
 
-- Dave
-- Sarah
-- Mike
-- Alex
+- A short series of head-to-head comparisons.
+- The plugin is inserted into your ordered list for that category.
+- You get a clear rank and a visual strength indicator (1–5 fire emojis).
+- An audit trail of the comparisons that put it there.
 
-You can switch between them in the UI to simulate different producers and see how rankings and the activity feed differ.
+The goal is a stable, meaningful order with as few questions as possible.
 
-**What’s implemented:**
-- Category tabs and ranked lists
-- Add-plugin + simplified pairwise comparison flow
-- Per-user rankings persisted in the browser (Zustand + localStorage)
-- Activity feed of recent rankings
-- Seed catalog of real plugins (FabFilter, Valhalla, Tokyo Dawn Records, etc.)
+## Sounds and discovery
 
-**Not in this version yet:**
-- Real accounts / authentication (scaffolding exists but is not the primary path)
-- Live multiplayer or shared cloud database
-- Full binary-insertion ranking with minimal comparisons (current flow is intentionally simplified so the prototype is testable)
-- Payments, audio upload, mobile apps, or admin tools
+Sounds are public by default. Upload a clip, tag one or more plugins, and it becomes part of the conversation around those tools.
 
-## How the ranking works (prototype)
+- Friends see your uploads in the feed.
+- Anyone following a plugin sees when it’s tagged in a new sound.
+- Profiles show what you’re following.
+- The feed is the place where word-of-mouth happens — trusted people, real audio, specific tools.
 
-Each ranking stores:
-- A score derived from the comparisons you’ve done
-- An audit trail of which plugins you compared against and whether you preferred the new one
+Over time this becomes a discovery surface filtered by the producers you already know and trust, rather than by algorithms or ads.
 
-The UI currently shows relative strength with **1–5 fire emojis** that fill and turn redder as the plugin ranks higher. The underlying number is still being refined — the goal is meaningful orderings with few comparisons, not a perfect absolute scale on day one.
+## Tech (for the curious)
+
+- React + TypeScript + TanStack Router
+- Zustand for local ranking and social state
+- Supabase for auth, database, and audio storage
+- Tailwind for the UI
+
+Dark theme, bold type, lime and tan accents. Built for people who spend more time in a DAW than in a terminal.
 
 ## Running it locally
 
@@ -72,28 +81,21 @@ npm install
 npm run dev
 ```
 
-Then open the URL printed by Vite (usually `http://localhost:8080`).
+Open the URL Vite prints (usually `http://localhost:8080`).
 
-The demo users and their rankings live in the browser. Clearing site data resets everything.
+You’ll need a Supabase project configured for auth and the sounds bucket if you want uploads. Dev sign-in options are available for quick testing.
 
-## Project shape
+## Where we’re headed
 
-- `src/store.ts` — Zustand store, seed data, ranking actions
-- `src/App.tsx` — main UI (user switcher, categories, ranking flow, feed)
-- `src/components/` — UI pieces added during visual iteration
-- `src/lib/` — supporting modules (auth scaffolding, multiplayer experiments, etc.)
+Plugin Party started as a ranking tool. It’s growing into a place where producers find tools through the people and the music they already trust.
 
-## Design notes
+Next:
 
-Dark theme, modern and bold. Dark blue/black background, accent green (`#4ade80`), and slightly rounded “jagged” edges. The fire-emoji rating is the current visual language for strength.
-
-## Roadmap (short)
-
-1. Tighten the ranking algorithm so a small number of comparisons produces a stable, meaningful order (binary insertion + position-based 0–10 or fire scale, closer to Beli’s approach).
-2. Move from localStorage + demo users to real accounts.
-3. Add friends, match scores, and a shared feed backed by a real backend.
-4. Polish the catalog and discovery side.
+- Richer curator signals (match scores, “people you know who love this”).
+- Better shared listening moments around sounds.
+- Deeper social discovery without losing the personal ranking core.
+- Mobile-friendly polish and more ways to surface what’s actually useful.
 
 ---
 
-Built as a rapid prototype to test the core loop before refining the ranking math. If you’re looking at the code, start with `src/store.ts` and `src/App.tsx`.
+Made for producers who want better tools and fewer guesswork recommendations. Start with the board, rank a few plugins, follow one you’re curious about, and see what shows up.

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { GhostButton, PrimaryButton, TextInput } from "@/components/ui";
 import { useParty } from "@/lib/store";
-import { setDevUser, signInWithEthereum, signInWithMagicLink, signInWithSolana } from "@/lib/supabase-auth";
+import { setDevUser, signInWithDiscord, signInWithEthereum, signInWithMagicLink, signInWithSolana } from "@/lib/supabase-auth";
 
 export function AuthGate() {
   const [email, setEmail] = useState("");
@@ -19,6 +19,14 @@ export function AuthGate() {
     setLoading(false);
     if (err) setError(err.message);
     else setSent(true);
+  };
+
+  const handleDiscord = async () => {
+    setLoading(true);
+    setError(null);
+    const { error: err } = await signInWithDiscord();
+    setLoading(false);
+    if (err) setError(err.message);
   };
 
   const handleWallet = async (kind: "ethereum" | "solana") => {
@@ -52,7 +60,7 @@ export function AuthGate() {
           </p>
         ) : (
           <>
-            <p className="mt-2 text-sm text-muted">Sign in with email or a wallet.</p>
+            <p className="mt-2 text-sm text-muted">Sign in with Discord, email, or a wallet.</p>
             <form onSubmit={handleMagic} className="mt-6 flex flex-col gap-3">
               <TextInput
                 type="email"
@@ -74,6 +82,9 @@ export function AuthGate() {
             </div>
 
             <div className="flex flex-col gap-2">
+              <GhostButton type="button" onClick={() => void handleDiscord()} disabled={loading} className="w-full">
+                Sign in with Discord
+              </GhostButton>
               <GhostButton type="button" onClick={() => void handleWallet("ethereum")} disabled={loading} className="w-full">
                 Sign in with Ethereum wallet
               </GhostButton>
@@ -98,7 +109,7 @@ export function AuthGate() {
 
         {error ? <p className="mt-4 text-sm font-medium text-tan">{error}</p> : null}
         <p className="mt-5 text-sm text-muted">
-          Wallet sign-in uses a message signature. No private keys leave your wallet.
+          Discord and wallet sign-in never ask for a password. Wallet sign-in uses a message signature only.
         </p>
       </div>
     </div>

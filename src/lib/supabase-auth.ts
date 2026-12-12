@@ -68,6 +68,17 @@ export async function signInWithMagicLink(email: string) {
   return { error };
 }
 
+export async function signInWithDiscord() {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'discord',
+    options: {
+      redirectTo: window.location.origin,
+      scopes: 'identify email',
+    },
+  });
+  return { error };
+}
+
 const WEB3_STATEMENT = 'Sign in to Plugin Party. I accept the terms of service.';
 
 export async function signInWithEthereum() {

@@ -19,7 +19,11 @@ function ProfilePage() {
   const currentUserId = useParty((state) => state.currentUserId);
   const setBehindTheScenes = useParty((state) => state.setBehindTheScenes);
   const person = users.find((user) => user.id === userId);
-  const posts = [...notes, ...guides, ...clips];
+  const posts = [
+    ...notes.map((item) => ({ ...item, kind: "note" as const })),
+    ...guides.map((item) => ({ ...item, kind: "guide" as const })),
+    ...clips.map((item) => ({ ...item, kind: "clip" as const })),
+  ];
   const points = person ? contributorPoints(person, votes, posts, "all", Date.now()) : 0;
   const mine = person?.id === currentUserId;
 

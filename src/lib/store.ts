@@ -4,6 +4,7 @@ import { commitInsertion, touchStreak } from "./ranking";
 import { rankingVoteId } from "./social";
 import { seedFeed, seedPlugins, seedUsers } from "./seed";
 import type { Category, Daw, FeedItem, Plugin, PluginClipPost, PluginGuide, PluginNote, PostKind, PriceFilter, PriceType, User, Vote } from "./types";
+import { blankRankings } from "./types";
 
 export interface NewPluginInput {
   name: string;
@@ -21,6 +22,8 @@ interface PartyState {
   activeCategory: Category;
   priceFilter: PriceFilter;
   switchUser: (id: string) => void;
+  /** Create or update a party user for a real Supabase auth session (wallets, Discord, email). */
+  ensureAuthPartyUser: (id: string, name: string, email: string) => void;
   setActiveCategory: (category: Category) => void;
   setPriceFilter: (filter: PriceFilter) => void;
   addPlugin: (input: NewPluginInput) => string;
@@ -78,6 +81,40 @@ export const useParty = create<PartyState>()(
       priceFilter: "all",
       switchUser: (id) => {
         if (get().users.some((user) => user.id === id)) set({ currentUserId: id });
+      },
+      ensureAuthPartyUser: (id, name, email) => {
+        const cleanName = name.trim() || "Producer";
+        const cleanEmail = email.trim() || `${id}@wallet.plugin.party`;
+        set((state) => {
+          const existing = state.users.find((user) => user.id === id);
+          if (existing) {
+            return {
+              currentUserId: id,
+              users: state.users.map((user) =>
+                user.id === id
+                  ? {
+                      ...user,
+                      name: cleanName,
+                      email: cleanEmail,
+                    }
+                  : user,
+              ),
+            };
+          }
+          const created: User = {
+            id,
+            name: cleanName,
+            email: cleanEmail,
+            rankings: blankRankings(),
+            streak: { current: 0, longest: 0, lastDate: null },
+            friends: [],
+            followedPlugins: [],
+          };
+          return {
+            currentUserId: id,
+            users: [...state.users, created],
+          };
+        });
       },
       setActiveCategory: (category) => set({ activeCategory: category }),
       setPriceFilter: (filter) => set({ priceFilter: filter }),

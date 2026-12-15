@@ -227,7 +227,7 @@ function UtilityUse({
               className="min-h-72 w-full border-2 border-line bg-bg px-3 py-3 text-base leading-relaxed text-fg placeholder:text-muted"
             />
             <PrimaryButton type="submit" disabled={!guideTitle.trim() || !guideBody.trim()} className="self-start">
-              Publish guide
+              Publish guide · 3 pts
             </PrimaryButton>
           </form>
         ) : (

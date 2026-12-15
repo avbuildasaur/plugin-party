@@ -16,6 +16,11 @@ function useAssetSrc(path?: string): string | undefined {
       setSrc(undefined);
       return;
     }
+    // Absolute storage / CDN URLs skip the preview path rewrite.
+    if (/^https?:\/\//i.test(path)) {
+      setSrc(path);
+      return;
+    }
     const prefix = previewPathPrefix(window.location.hostname, window.location.pathname);
     setSrc(prefix ? `${prefix}${path.startsWith("/") ? path : `/${path}`}` : path);
   }, [path]);

@@ -8,6 +8,7 @@ import { UpvoteButton } from "@/components/upvote";
 import { useParty } from "@/lib/store";
 import type { Category } from "@/lib/types";
 import { clipDuration, listUtilityClips, saveUtilityClip, utilityClipUrl, type UtilityClip } from "@/lib/utility-clips";
+import { clipPublicUrl, isAccountId, uploadClipFile } from "@/lib/remote";
 
 type Sound = {
   id: string;
@@ -61,6 +62,7 @@ function UtilityUse({
   const catalogUsers = useParty((state) => state.users);
   const allNotes = useParty((state) => state.pluginNotes);
   const allGuides = useParty((state) => state.pluginGuides);
+  const allClips = useParty((state) => state.pluginClips);
   const notes = (allNotes ?? []).filter((item) => item.pluginId === pluginId);
   const guides = (allGuides ?? []).filter((item) => item.pluginId === pluginId);
   const addPluginNote = useParty((state) => state.addPluginNote);
@@ -130,9 +132,14 @@ function UtilityUse({
         title: picked.name,
         createdAt: Date.now(),
       };
-      await saveUtilityClip(clip, picked);
-      addPluginClip(clip);
-      setTick((value) => value + 1);
+      if (isAccountId(clip.userId)) {
+        const storagePath = await uploadClipFile(clip.userId, clip.id, picked);
+        addPluginClip({ ...clip, storagePath });
+      } else {
+        await saveUtilityClip(clip, picked);
+        addPluginClip(clip);
+        setTick((value) => value + 1);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save that clip.");
     } finally {
@@ -227,7 +234,7 @@ function UtilityUse({
               className="min-h-72 w-full border-2 border-line bg-bg px-3 py-3 text-base leading-relaxed text-fg placeholder:text-muted"
             />
             <PrimaryButton type="submit" disabled={!guideTitle.trim() || !guideBody.trim()} className="self-start">
-              Publish guide
+              Publish guide · 3 pts
             </PrimaryButton>
           </form>
         ) : (
@@ -288,8 +295,13 @@ function UtilityUse({
         )}
         {error ? <p className="mt-3 text-sm font-medium text-tan">{error}</p> : null}
         <div className="mt-5 flex flex-col gap-3">
-          {clips.length === 0 ? <p className="text-sm text-muted">No clips yet.</p> : null}
-          {clips.map((clip) => (
+          {(() => {
+            const remote = (allClips ?? [])
+              .filter((clip) => clip.pluginId === pluginId && clip.storagePath)
+              .map((clip) => ({ ...clip, url: clipPublicUrl(clip.storagePath ?? "") }));
+            const visible = [...remote, ...clips.filter((clip) => !remote.some((item) => item.id === clip.id))];
+            if (visible.length === 0) return <p className="text-sm text-muted">No clips yet.</p>;
+            return visible.map((clip) => (
             <article key={clip.id} className="border-2 border-line bg-bg p-3">
               <div className="flex items-start justify-between gap-3">
                 <p className="font-semibold">{clip.title}</p>
@@ -298,7 +310,8 @@ function UtilityUse({
               <p className="mb-2 text-xs text-muted">{byline(clip.userId)}</p>
               <video src={clip.url} controls className="aspect-video w-full bg-black" preload="metadata" />
             </article>
-          ))}
+            ));
+          })()}
         </div>
       </section>
     </div>

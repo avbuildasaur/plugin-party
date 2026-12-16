@@ -3,22 +3,19 @@ import { useNavigate } from "@tanstack/react-router";
 import { currentUser, useParty } from "@/lib/store";
 import type { Category, Daw, PriceType } from "@/lib/types";
 import { CATEGORIES, CATEGORY_LABEL, DAW_LABEL, PRICE_LABEL } from "@/lib/types";
-import { FieldLabel, GhostButton, PluginArt, PluginBlurb, PrimaryButton, SelectInput, TextInput } from "./ui";
+import { CategoryButton, FieldLabel, GhostButton, PrimaryButton, SelectInput, TextInput } from "./ui";
 
 const PRICES: PriceType[] = ["free", "paid", "free_tier"];
 const DAWS: Daw[] = ["all", "logic", "ableton", "protools", "vst", "au"];
 
 export function AddDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const plugins = useParty((state) => state.plugins);
-  const activeCategory = useParty((state) => state.activeCategory);
   const addPlugin = useParty((state) => state.addPlugin);
   const user = useParty(currentUser);
   const navigate = useNavigate();
   const titleId = useId();
-  const [category, setCategory] = useState<Category>(activeCategory);
-  const [otherTypes, setOtherTypes] = useState(false);
-  const [pluginId, setPluginId] = useState("");
-  const [custom, setCustom] = useState(false);
+  const [category, setCategory] = useState<Category | null>(null);
+  const [query, setQuery] = useState("");
   const [name, setName] = useState("");
   const [maker, setMaker] = useState("");
   const [priceType, setPriceType] = useState<PriceType>("paid");
@@ -33,33 +30,38 @@ export function AddDialog({ open, onClose }: { open: boolean; onClose: () => voi
     return ids;
   }, [user.rankings]);
 
-  const choices = useMemo(
-    () =>
-      plugins
-        .filter((plugin) => plugin.category === category && !rankedIds.has(plugin.id))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [plugins, category, rankedIds],
-  );
+  const choices = useMemo(() => {
+    const text = query.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+    return plugins
+      .filter((plugin) => !category || plugin.category === category)
+      .filter((plugin) => !rankedIds.has(plugin.id))
+      .filter((plugin) => {
+        if (!text) return true;
+        const name = plugin.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+        const maker = plugin.maker.toLowerCase().replace(/[^a-z0-9]/g, "");
+        return name.includes(text) || maker.includes(text);
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [plugins, category, rankedIds, query]);
 
-  const selected = choices.find((plugin) => plugin.id === pluginId) ?? null;
+  const typed = query.trim();
+  const exact = plugins.find((plugin) => plugin.name.toLowerCase().replace(/[^a-z0-9]/g, "") === typed.toLowerCase().replace(/[^a-z0-9]/g, ""));
+  const showCustom = Boolean(typed && !exact);
 
   useEffect(() => {
     if (!open) return;
-    setCategory(activeCategory);
-    setOtherTypes(false);
-    setPluginId("");
-    setCustom(false);
+    setCategory(null);
+    setQuery("");
     setName("");
     setMaker("");
     setPriceType("paid");
     setDaw("all");
     setError("");
-  }, [open, activeCategory]);
+  }, [open]);
 
   useEffect(() => {
-    if (selected) return;
-    setPluginId(choices[0]?.id ?? "");
-  }, [choices, selected]);
+    setName(typed);
+  }, [typed]);
 
   useEffect(() => {
     if (!open) return;
@@ -78,15 +80,8 @@ export function AddDialog({ open, onClose }: { open: boolean; onClose: () => voi
     void navigate({ to: "/rank/$pluginId", params: { pluginId: id } });
   }
 
-  function submitCatalog() {
-    if (!selected) {
-      setError("Nothing left to add in this category.");
-      return;
-    }
-    start(selected.id, selected.category);
-  }
-
   function submitCustom() {
+    if (!category) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError("Name a plugin first.");
@@ -100,10 +95,6 @@ export function AddDialog({ open, onClose }: { open: boolean; onClose: () => voi
     const id = addPlugin({ name: trimmed, maker, category, priceType, daw });
     start(id, category);
   }
-
-  const rankedOthers = user.rankings[selected?.category ?? category].filter(
-    (entry) => entry.pluginId !== selected?.id,
-  ).length;
 
   return (
     <div
@@ -129,123 +120,77 @@ export function AddDialog({ open, onClose }: { open: boolean; onClose: () => voi
           </GhostButton>
         </div>
 
-        <div className="grid gap-4">
-          <div>
-            <FieldLabel htmlFor="add-plugin">{CATEGORY_LABEL[category]} plugins</FieldLabel>
-            <SelectInput
-              id="add-plugin"
-              value={selected?.id ?? ""}
-              disabled={choices.length === 0}
-              onChange={(event) => {
-                setPluginId(event.target.value);
+        <div className="flex flex-wrap gap-2">
+          {CATEGORIES.map((item) => (
+            <CategoryButton
+              key={item}
+              label={CATEGORY_LABEL[item]}
+              active={category === item}
+              onClick={() => {
+                setCategory((current) => (current === item ? null : item));
                 setError("");
               }}
-            >
-              {choices.length === 0 ? (
-                <option value="">None left in {CATEGORY_LABEL[category]}</option>
-              ) : (
-                choices.map((plugin) => (
-                  <option key={plugin.id} value={plugin.id}>
-                    {plugin.name}
-                  </option>
-                ))
-              )}
-            </SelectInput>
-            <p className="mt-2 text-sm text-muted">
-              {category === activeCategory
-                ? `Only ${CATEGORY_LABEL[category]} plugins, matching the board you have open.`
-                : `Now showing ${CATEGORY_LABEL[category]}.`}
-            </p>
-            <button
-              type="button"
-              className="mt-1 text-sm font-semibold text-violet"
-              onClick={() => setOtherTypes((value) => !value)}
-            >
-              {otherTypes ? "Keep this category" : "Add a different type"}
-            </button>
-          </div>
-          {otherTypes && (
-            <div>
-              <FieldLabel htmlFor="add-category">Category</FieldLabel>
-              <SelectInput
-                id="add-category"
-                value={category}
-                onChange={(event) => {
-                  setCategory(event.target.value as Category);
-                  setPluginId("");
-                  setError("");
-                }}
+            />
+          ))}
+        </div>
+        <div className="mt-4">
+          <FieldLabel htmlFor="plugin-search">Search or type a plugin</FieldLabel>
+          <TextInput
+            id="plugin-search"
+            value={query}
+            placeholder="Search the list, or type one we don't have"
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setError("");
+            }}
+          />
+        </div>
+
+        <ul className="mt-3 flex max-h-52 flex-col gap-2 overflow-y-auto">
+          {choices.length === 0 && !typed ? (
+            <li className="text-sm text-muted">Nothing in this list yet.</li>
+          ) : null}
+          {choices.map((plugin) => (
+            <li key={plugin.id}>
+              <button
+                type="button"
+                onClick={() => start(plugin.id, plugin.category)}
+                className="flex w-full items-baseline justify-between gap-3 border-2 border-line bg-bg px-3 py-2 text-left hover:border-indigo"
               >
-                {CATEGORIES.map((item) => (
+                <span className="min-w-0">
+                  <span className="font-semibold">{plugin.name}</span>
+                  <span className="ml-2 text-xs uppercase tracking-wide text-muted">{CATEGORY_LABEL[plugin.category]}</span>
+                </span>
+                <span className="truncate text-sm text-muted">{plugin.maker}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        {showCustom ? (
+          <div className="mt-4 border-t-2 border-line pt-3">
+            <p className="text-sm font-semibold">Add “{typed}”</p>
+            <p className="mt-1 text-sm text-muted">
+              {category ? "Not in the list. It goes on your board as a new plugin." : "Pick a category above, then add it."}
+            </p>
+            <div className="mt-3">
+              <FieldLabel htmlFor="plugin-maker">Maker</FieldLabel>
+              <TextInput
+                id="plugin-maker"
+                value={maker}
+                placeholder="Maker"
+                onChange={(event) => setMaker(event.target.value)}
+              />
+            </div>
+            <div className="mt-3">
+              <FieldLabel htmlFor="plugin-daw">DAW</FieldLabel>
+              <SelectInput id="plugin-daw" value={daw} onChange={(event) => setDaw(event.target.value as Daw)}>
+                {DAWS.map((item) => (
                   <option key={item} value={item}>
-                    {CATEGORY_LABEL[item]}
+                    {DAW_LABEL[item]}
                   </option>
                 ))}
               </SelectInput>
-            </div>
-          )}
-        </div>
-
-        {selected ? (
-          <div className="mt-4 border-2 border-line bg-bg p-3">
-            <div className="flex gap-3">
-              <PluginArt plugin={selected} className="h-20 w-32" />
-              <div className="min-w-0">
-                <p className="font-semibold">{selected.name}</p>
-                <p className="text-sm text-muted">{selected.maker}</p>
-              </div>
-            </div>
-            <PluginBlurb plugin={selected} className="mt-3" />
-          </div>
-        ) : (
-          <p className="mt-4 text-sm text-muted">
-            You've already ranked every {CATEGORY_LABEL[category].toLowerCase()} in the list. Switch category, or type one that isn't here.
-          </p>
-        )}
-
-        {error && <p className="mt-3 text-sm text-hot">{error}</p>}
-
-        <PrimaryButton type="button" className="mt-5 w-full" disabled={!selected} onClick={submitCatalog}>
-          {rankedOthers > 0 ? "Start comparing" : "Rank as #1"}
-        </PrimaryButton>
-
-        <button
-          type="button"
-          className="mt-3 text-sm font-semibold text-violet"
-          onClick={() => setCustom((value) => !value)}
-        >
-          {custom ? "Hide custom plugin" : "Not in the list? Type one"}
-        </button>
-
-        {custom && (
-          <div className="mt-3 border-t-2 border-line pt-3">
-            <FieldLabel htmlFor="plugin-name">Name</FieldLabel>
-            <TextInput
-              id="plugin-name"
-              value={name}
-              placeholder="A plugin we don't have yet"
-              onChange={(event) => setName(event.target.value)}
-            />
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <FieldLabel htmlFor="plugin-maker">Maker</FieldLabel>
-                <TextInput
-                  id="plugin-maker"
-                  value={maker}
-                  placeholder="Maker"
-                  onChange={(event) => setMaker(event.target.value)}
-                />
-              </div>
-              <div>
-                <FieldLabel htmlFor="plugin-daw">DAW</FieldLabel>
-                <SelectInput id="plugin-daw" value={daw} onChange={(event) => setDaw(event.target.value as Daw)}>
-                  {DAWS.map((item) => (
-                    <option key={item} value={item}>
-                      {DAW_LABEL[item]}
-                    </option>
-                  ))}
-                </SelectInput>
-              </div>
             </div>
             <div className="mt-3 grid grid-cols-3 gap-2">
               {PRICES.map((item) => (
@@ -263,11 +208,12 @@ export function AddDialog({ open, onClose }: { open: boolean; onClose: () => voi
                 </button>
               ))}
             </div>
-            <GhostButton type="button" className="mt-3 w-full" onClick={submitCustom}>
+            {error ? <p className="mt-3 text-sm text-hot">{error}</p> : null}
+            <PrimaryButton type="button" className="mt-3 w-full" disabled={!category} onClick={submitCustom}>
               Add and rank
-            </GhostButton>
+            </PrimaryButton>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

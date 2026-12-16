@@ -89,7 +89,7 @@ function PluginPage() {
               </PrimaryButton>
             </div>
           </div>
-          {standing ? (
+          {standing && (user.rankings[plugin.category]?.length ?? 0) >= 4 && standing.rank <= 3 ? (
             <>
               <div className="mt-4">
                 <ScoreMeter elo={standing.elo} />
@@ -98,6 +98,10 @@ function PluginPage() {
                 {explainRanking(standing.ranking, (id) => names.get(id) ?? "a plugin")}
               </p>
             </>
+          ) : standing ? (
+            <p className="mt-3 text-sm text-muted">
+              {explainRanking(standing.ranking, (id) => names.get(id) ?? "a plugin")}
+            </p>
           ) : (
             <p className="mt-3 text-sm text-muted">You haven't placed this one yet.</p>
           )}
@@ -111,13 +115,14 @@ function PluginPage() {
           </p>
         )}
 
+        {count >= 5 ? (
         <section className="mt-3 border-2 border-line bg-surface p-5">
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Community average</p>
           <p className="mt-1 font-display text-4xl font-bold tabular-nums text-tan">
             {average == null ? "—" : formatElo(average)}
           </p>
           <p className="text-sm text-muted">
-            {count === 0 ? "Nobody has ranked it." : `Across ${count} ${count === 1 ? "producer" : "producers"}.`}
+            {`Across ${count} producers.`}
           </p>
           {average != null && (
             <div className="mt-3">
@@ -125,6 +130,7 @@ function PluginPage() {
             </div>
           )}
         </section>
+        ) : null}
 
         <PluginSounds pluginId={plugin.id} pluginName={plugin.name} category={plugin.category} />
 

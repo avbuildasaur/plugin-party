@@ -26,7 +26,11 @@ function LeaderboardPage() {
   const clips = useParty((state) => state.pluginClips ?? []);
   const currentUserId = useParty((state) => state.currentUserId);
   const [period, setPeriod] = useState<Period>("all");
-  const posts = [...notes, ...guides, ...clips];
+  const posts = [
+    ...notes.map((post) => ({ ...post, kind: "note" as const })),
+    ...guides.map((post) => ({ ...post, kind: "guide" as const })),
+    ...clips.map((post) => ({ ...post, kind: "clip" as const })),
+  ];
   const rows = leaderboard(users, votes, posts, { period, now: Date.now() });
 
   return (

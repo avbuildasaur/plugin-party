@@ -163,7 +163,15 @@ export function AuthGate() {
 
         {error ? <p className="mt-4 text-sm font-medium text-tan">{error}</p> : null}
         <p className="mt-5 text-sm text-muted">
-          Discord and wallet sign-in never ask for a password. Wallet sign-in uses a message signature only.
+          Discord and wallet sign-in never ask for a password. Wallet sign-in uses a message signature only. Prefer
+          MetaMask for Ethereum; use Phantom for Solana.
+        </p>
+        <p className="mt-3 text-sm text-muted">
+          New here?{" "}
+          <Link to="/about" className="font-semibold text-fg underline decoration-line underline-offset-2 hover:text-lime">
+            Read About Plugin Party
+          </Link>
+          .
         </p>
       </div>
     </div>

@@ -1,24 +1,5 @@
-import type { Category, Daw, FeedItem, Plugin, PriceType, RankEntry, User } from "./types";
+import type { Category, Daw, FeedItem, Plugin, PriceType, User } from "./types";
 import { blankRankings } from "./types";
-
-const DAY = 24 * 60 * 60 * 1000;
-/** Fixed clock so the prototype's history doesn't depend on render time. */
-export const SEED_NOW = Date.UTC(2026, 11, 9, 18, 0, 0);
-
-function entry(
-  pluginId: string,
-  elo: number,
-  daysAgo: number,
-  comparisons: { opponentId: string; won: boolean }[] = [],
-): RankEntry {
-  const rankedAt = SEED_NOW - daysAgo * DAY;
-  return {
-    pluginId,
-    elo,
-    rankedAt,
-    comparisons: comparisons.map((comparison) => ({ ...comparison, timestamp: rankedAt })),
-  };
-}
 
 function plugin(
   id: string,
@@ -350,91 +331,21 @@ export const seedPlugins: Plugin[] = [
   ]),
 ];
 
-function ladder(ids: string[], daysAgo: number, baseElo = 1700): RankEntry[] {
-  return ids.map((id, index) =>
-    entry(
-      id,
-      baseElo - index * 160,
-      daysAgo + index,
-      ids
-        .filter((other) => other !== id)
-        .map((opponentId) => ({ opponentId, won: ids.indexOf(id) < ids.indexOf(opponentId) })),
-    ),
-  );
-}
-
-function withRanks(partial: Partial<User["rankings"]>): User["rankings"] {
-  return { ...blankRankings(), ...partial };
+function blankUser(id: string, name: string, email: string, friend: string): User {
+  return {
+    id,
+    name,
+    email,
+    friends: [friend],
+    followedPlugins: [],
+    streak: { current: 0, longest: 0, lastDate: null },
+    rankings: blankRankings(),
+  };
 }
 
 export const seedUsers: User[] = [
-  {
-    id: "ankit",
-    name: "Ankit",
-    email: "ankit@plugin.party",
-    friends: ["alexis"],
-    followedPlugins: ["valhalla-room", "pro-q3"],
-    streak: { current: 4, longest: 9, lastDate: "2026-12-09" },
-    rankings: withRanks({
-      utility: ladder(["adieu-ghost", "span", "youlean", "tdr-prism"], 1),
-      limiter: ladder(["pro-l2", "ghost-limiter", "limiter6", "loudmax"], 1),
-      compressor: ladder(["logic-comp", "waves-comp", "pro-c2", "kotelnikov"], 2),
-      eq: ladder(["logic-eq", "waves-eq", "reaper-eq", "tdr-nova"], 1),
-      reverb: ladder(["valhalla-shimmer", "valhalla-room", "vintageverb", "oldskoolverb"], 2),
-      delay: ladder(["echoboy", "valhalla-delay", "h-delay", "khs-delay"], 3),
-      saturation: ladder(["saturn2", "sat-knob", "decapitator", "chow-tape"], 2),
-    }),
-  },
-  {
-    id: "alexis",
-    name: "Alexis",
-    email: "alexis@plugin.party",
-    friends: ["ankit"],
-    followedPlugins: ["saturn2"],
-    streak: { current: 5, longest: 8, lastDate: "2026-12-09" },
-    rankings: withRanks({
-      utility: ladder(["span", "youlean", "adieu-ghost", "tdr-prism"], 1, 1680),
-      limiter: ladder(["limiter6", "pro-l2", "ghost-limiter", "loudmax"], 2, 1660),
-      compressor: ladder(["pro-c2", "waves-comp", "logic-comp", "kotelnikov"], 1, 1690),
-      eq: ladder(["waves-eq", "reaper-eq", "logic-eq", "tdr-nova"], 2, 1670),
-      reverb: ladder(["valhalla-room", "vintageverb", "valhalla-shimmer", "oldskoolverb"], 1, 1710),
-      delay: ladder(["valhalla-delay", "h-delay", "echoboy", "khs-delay"], 3, 1640),
-      saturation: ladder(["decapitator", "saturn2", "sat-knob", "chow-tape"], 2, 1650),
-    }),
-  },
+  blankUser("ankit", "Ankit", "ankit@plugin.party", "alexis"),
+  blankUser("alexis", "Alexis", "alexis@plugin.party", "ankit"),
 ];
 
-export const seedFeed: FeedItem[] = [
-  {
-    id: "feed-ankit-ghost",
-    userId: "ankit",
-    pluginId: "adieu-ghost",
-    category: "utility",
-    rank: 1,
-    timestamp: SEED_NOW - 1 * DAY,
-  },
-  {
-    id: "feed-alexis-room",
-    userId: "alexis",
-    pluginId: "valhalla-room",
-    category: "reverb",
-    rank: 1,
-    timestamp: SEED_NOW - 1 * DAY - 2 * 60 * 60 * 1000,
-  },
-  {
-    id: "feed-ankit-logic-eq",
-    userId: "ankit",
-    pluginId: "logic-eq",
-    category: "eq",
-    rank: 1,
-    timestamp: SEED_NOW - 2 * DAY,
-  },
-  {
-    id: "feed-alexis-span",
-    userId: "alexis",
-    pluginId: "span",
-    category: "utility",
-    rank: 1,
-    timestamp: SEED_NOW - 2 * DAY - 3 * 60 * 60 * 1000,
-  },
-];
+export const seedFeed: FeedItem[] = [];

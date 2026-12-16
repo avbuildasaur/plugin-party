@@ -7,6 +7,7 @@ import { CategoryButton, MakerLink, Pill, PluginArt, PluginBlurb, PrimaryButton,
 import { explainRanking } from "@/lib/ranking";
 import { standings } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
+import { accountDisplayName } from "@/lib/account-name";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { CATEGORIES, CATEGORY_LABEL, type PriceFilter } from "@/lib/types";
 
@@ -31,6 +32,9 @@ function BoardPage() {
   const setPriceFilter = useParty((state) => state.setPriceFilter);
   const rows = standings(user, plugins, category, priceFilter);
   const names = new Map(plugins.map((plugin) => [plugin.id, plugin.name]));
+  const rankedCount = CATEGORIES.reduce((sum, item) => sum + (user.rankings[item]?.length ?? 0), 0);
+  const displayName = accountDisplayName(account) || (user.name && user.name !== "You" ? user.name : "");
+  const title = displayName ? `${displayName}'s Plugins` : "My Plugins";
 
   if (loading) {
     return (
@@ -42,13 +46,34 @@ function BoardPage() {
 
   if (!account) return <Navigate to="/browse" replace />;
 
+  if (rankedCount === 0) {
+    return (
+      <Shell>
+        <div className="mx-auto flex min-h-[68vh] w-full max-w-xl flex-col items-center justify-center px-2 text-center">
+          <p className="text-xs font-medium uppercase tracking-[0.16em] text-lime">My Plugins</p>
+          <h1 className="mt-3 font-display text-5xl font-bold tracking-tight md:text-6xl">{title}</h1>
+          <p className="mt-4 max-w-md text-sm leading-relaxed text-muted">
+            Pick one plugin you actually use. It lands at #1. The next one is a head-to-head.
+          </p>
+          <PrimaryButton type="button" className="mt-8 h-14 px-8 text-base" onClick={() => setAdding(true)}>
+            Rank your first plugin
+          </PrimaryButton>
+          <Link to="/browse" className="mt-4 text-sm font-semibold text-tan hover:text-lime">
+            Or browse the catalog
+          </Link>
+        </div>
+        <AddDialog open={adding} onClose={() => setAdding(false)} />
+      </Shell>
+    );
+  }
+
   return (
     <Shell>
       <div className="mx-auto w-full max-w-4xl">
         <div className="mb-6 flex items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{user.name}'s contributions</p>
-            <h1 className="font-display text-4xl font-bold tracking-tight">{CATEGORY_LABEL[category]}</h1>
+            <h1 className="font-display text-4xl font-bold tracking-tight">{title}</h1>
+            <p className="text-sm text-muted">{CATEGORY_LABEL[category]}</p>
           </div>
           <PrimaryButton type="button" onClick={() => setAdding(true)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -113,9 +138,11 @@ function BoardPage() {
                         </Pill>
                       </div>
                       <p className="truncate text-sm text-muted">{row.plugin.maker}</p>
-                      <div className="mt-2">
-                        <ScoreMeter elo={row.elo} />
-                      </div>
+                      {(user.rankings[category]?.length ?? 0) >= 4 && row.rank <= 3 ? (
+                        <div className="mt-2">
+                          <ScoreMeter elo={row.elo} />
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                   <PluginBlurb plugin={row.plugin} className="mt-3 w-full" />

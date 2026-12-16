@@ -120,22 +120,40 @@ export function rankingVoteId(userId: string, pluginId: string): string {
   return `ranking-${userId}-${pluginId}`;
 }
 
+/** Guides are worth more than a note, clip, sound, or ranking. */
+export const GAS_POINTS: Record<Vote["kind"], number> = {
+  note: 1,
+  guide: 3,
+  clip: 1,
+  sound: 1,
+  ranking: 1,
+};
+
+export function gasPointsForKind(kind: Vote["kind"] | string | undefined): number {
+  if (!kind) return 1;
+  return GAS_POINTS[kind as Vote["kind"]] ?? 1;
+}
+
 export function contributorPoints(
   user: User,
   votes: Vote[],
-  posts: { id: string; userId: string; createdAt: number }[],
+  posts: { id: string; userId: string; createdAt: number; kind?: Vote["kind"] }[],
   period: Period,
   now: number,
 ): number {
   const cutoff = period === "week" ? now - WEEK : period === "month" ? now - MONTH : 0;
   const inPeriod = (timestamp: number) => timestamp >= cutoff;
-  const votePoints = votes.filter((vote) => vote.authorId === user.id && inPeriod(vote.createdAt)).length;
-  const missingSelf = posts.filter(
-    (post) =>
-      post.userId === user.id &&
-      inPeriod(post.createdAt) &&
-      !votes.some((vote) => vote.postId === post.id && vote.voterId === user.id),
-  ).length;
+  const votePoints = votes
+    .filter((vote) => vote.authorId === user.id && inPeriod(vote.createdAt))
+    .reduce((sum, vote) => sum + gasPointsForKind(vote.kind), 0);
+  const missingSelf = posts
+    .filter(
+      (post) =>
+        post.userId === user.id &&
+        inPeriod(post.createdAt) &&
+        !votes.some((vote) => vote.postId === post.id && vote.voterId === user.id),
+    )
+    .reduce((sum, post) => sum + gasPointsForKind(post.kind), 0);
   const rankings = CATEGORIES.flatMap((category) => user.rankings[category]);
   const missingRanking = rankings.filter(
     (entry) =>
@@ -148,7 +166,7 @@ export function contributorPoints(
 export function leaderboard(
   users: User[],
   votes: Vote[],
-  posts: { id: string; userId: string; createdAt: number }[],
+  posts: { id: string; userId: string; createdAt: number; kind?: Vote["kind"] }[],
   options: { period: Period; now: number },
 ): BoardRow[] {
   const rows = users

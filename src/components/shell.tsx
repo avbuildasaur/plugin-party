@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { AudioLines, CircleHelp, Flame, LayoutGrid, Search, Trophy, Users } from "lucide-react";
+import { AudioLines, Flame, LayoutGrid, Music2, Search, Trophy, Users } from "lucide-react";
 import { displayNameFromAuth, walletAddressFromUser } from "@/lib/auth-display";
 import { currentUser, useParty } from "@/lib/store";
 import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
@@ -13,7 +13,7 @@ const NAV = [
   { to: "/friends", label: "Friends", icon: Users, exact: false },
   { to: "/leaderboard", label: "Top Contributors", icon: Trophy, exact: false },
   { to: "/streaks", label: "Streaks", icon: Flame, exact: false },
-  { to: "/about", label: "About", icon: CircleHelp, exact: false },
+  { to: "/about", label: "About", icon: Music2, exact: false },
 ] as const;
 
 const GUEST_NAV = NAV.filter(
@@ -73,13 +73,30 @@ function NavLink({
     <Link
       to={to}
       className={cn(
-        "flex items-center gap-2 shard-sm text-sm font-medium transition-colors duration-150",
-        compact ? "h-14 flex-col justify-center gap-0.5 border-t-2 px-1 text-[10px] leading-tight" : "h-11 border-l-2 px-3",
-        active ? "border-indigo bg-surface text-fg" : "border-transparent text-muted hover:text-fg",
+        "nav-link group relative flex items-center gap-2.5 overflow-hidden",
+        compact
+          ? "h-14 flex-col justify-center gap-0.5 border-t-2 px-1"
+          : "h-11 border-l-[3px] px-3",
+        active
+          ? "nav-link-active border-lime bg-surface text-fg"
+          : "border-transparent text-muted hover:border-lime/50 hover:bg-surface-2 hover:text-lime",
       )}
     >
-      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span className={cn(compact && "max-w-[4.5rem] text-center")}>{label}</span>
+      <Icon
+        className={cn(
+          "nav-link-icon h-4 w-4 shrink-0 transition-transform duration-150",
+          active ? "text-lime" : "text-current group-hover:scale-110 group-hover:text-lime",
+        )}
+        aria-hidden="true"
+      />
+      <span
+        className={cn(
+          "nav-link-label font-edge text-[13px] font-semibold uppercase tracking-[0.08em]",
+          compact && "max-w-[4.6rem] text-center text-[9px] leading-tight tracking-[0.04em]",
+        )}
+      >
+        {label}
+      </span>
     </Link>
   );
 }
@@ -90,9 +107,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const signedIn = !loading && Boolean(account);
   const nav = signedIn ? NAV : GUEST_NAV;
   const home = signedIn ? "/" : "/browse";
-  const authLabel = account
-    ? displayNameFromAuth(account)
-    : null;
+  const authLabel = account ? displayNameFromAuth(account) : null;
   const wallet = account ? walletAddressFromUser(account) : null;
   const identity = authLabel || account?.email || wallet || null;
 
@@ -102,7 +117,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r-2 border-line px-4 py-6 md:flex">
           <Wordmark to={home} />
           <p className="mt-1 text-xs text-muted">Discover new plugins with friends</p>
-          <nav className="mt-8 flex flex-col gap-1">
+          <nav className="mt-8 flex flex-col gap-1.5">
             {nav.map((item) => (
               <NavLink key={item.to} {...item} />
             ))}

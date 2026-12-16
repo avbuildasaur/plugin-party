@@ -9,3 +9,6 @@ screenshots
 .node_modules.lock
 *.log
 .DS_Store
+
+# Catalog plugin art lives in Supabase Storage (see src/lib/plugin-images.ts).
+/public/plugins/

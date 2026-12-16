@@ -70,7 +70,7 @@ Every plugin has a maker, price type (free / paid / free tier), DAW compatibilit
 
 - React + TypeScript + TanStack Router
 - Zustand for local ranking, posts, and votes
-- Supabase for auth, database, and audio storage
+- Supabase for auth, database, audio storage, and catalog plugin images
 - Tailwind for the UI
 
 Built for people who spend more time in a DAW than in a terminal.
@@ -84,7 +84,7 @@ npm run dev
 
 Open the URL Vite prints (usually `http://localhost:8080`).
 
-You’ll need a Supabase project configured for auth and the sounds bucket if you want uploads. Dev sign-in options are available for quick testing.
+You’ll need a Supabase project configured for auth and the sounds bucket if you want uploads. Catalog plugin art is served from Supabase Storage (public URLs in seed data), not from `public/`. To re-upload images, see `scripts/migrate-plugin-images.mjs`. Dev sign-in options are available for quick testing.
 
 ## Where we’re headed
 

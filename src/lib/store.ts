@@ -2,9 +2,26 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { commitInsertion, touchStreak } from "./ranking";
 import { rankingVoteId } from "./social";
+import { pluginImageUrl } from "./plugin-images";
 import { seedFeed, seedPlugins, seedUsers } from "./seed";
 import type { Category, Daw, FeedItem, Plugin, PluginClipPost, PluginGuide, PluginNote, PostKind, PriceFilter, PriceType, User, Vote } from "./types";
 import { blankRankings } from "./types";
+
+const seedImageById = new Map(seedPlugins.map((plugin) => [plugin.id, plugin.image]));
+
+/** Rewrite legacy `/plugins/*.jpg` paths (and refresh seed URLs) after Storage migration. */
+function withStorageImages(plugins: Plugin[]): Plugin[] {
+  return plugins.map((plugin) => {
+    const fromSeed = seedImageById.get(plugin.id);
+    if (fromSeed) return { ...plugin, image: fromSeed };
+    if (plugin.image?.startsWith("/plugins/")) {
+      const file = plugin.image.slice("/plugins/".length);
+      const id = file.replace(/\.[^.]+$/, "") || plugin.id;
+      return { ...plugin, image: pluginImageUrl(id) };
+    }
+    return plugin;
+  });
+}
 
 export interface NewPluginInput {
   name: string;
@@ -313,6 +330,15 @@ export const useParty = create<PartyState>()(
         pluginClips: state.pluginClips,
         votes: state.votes,
       }),
+      merge: (persisted, current) => {
+        if (!persisted || typeof persisted !== "object") return current;
+        const saved = persisted as Partial<PartyState>;
+        return {
+          ...current,
+          ...saved,
+          plugins: withStorageImages(saved.plugins ?? current.plugins),
+        };
+      },
     },
   ),
 );

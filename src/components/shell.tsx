@@ -4,12 +4,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { AudioLines, Flame, LayoutGrid, Music2, Search, Trophy, Users } from "lucide-react";
 import { currentUser, useParty } from "@/lib/store";
 import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
-import { accountLabel, usableName } from "@/lib/account-name";
-import {
-  adoptPhantomHandle,
-  confirmTypedPhantomHandle,
-  type PhantomConfirm,
-} from "@/lib/phantom-profile";
+import { accountLabel, usableName, usernameError } from "@/lib/account-name";
 import { cn, PrimaryButton, TextInput } from "./ui";
 
 const NAV = [
@@ -24,37 +19,21 @@ const NAV = [
 
 const GUEST_NAV = NAV.filter((item) => item.to === "/browse" || item.to === "/leaderboard" || item.to === "/about");
 
-function phantomPromptError(result: PhantomConfirm): string {
-  if (result.status === "missing") return "Phantom doesn't have that @handle.";
-  if (result.status === "mismatch") {
-    return "That @handle isn't linked to this wallet. Use the one beside your profile picture in Phantom.";
-  }
-  if (result.status === "unreachable") return "Couldn't reach Phantom to confirm that @handle. Try again.";
-  return "";
-}
-
-function UsernamePrompt({
-  account,
-  onSave,
-}: {
-  account: NonNullable<ReturnType<typeof useSupabaseAuth>["user"]>;
-  onSave: (name: string) => Promise<string | null>;
-}) {
+function UsernamePrompt({ onSave }: { onSave: (name: string) => Promise<string | null> }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setSaving(true);
-    setError("");
-    const result = await confirmTypedPhantomHandle(value, account);
-    if (result.status !== "match") {
-      setSaving(false);
-      setError(phantomPromptError(result));
+    const problem = usernameError(value);
+    if (problem) {
+      setError(problem);
       return;
     }
-    const message = await onSave(result.handle);
+    setSaving(true);
+    setError("");
+    const message = await onSave(value.trim());
     setSaving(false);
     if (message) setError(message);
   }
@@ -62,25 +41,25 @@ function UsernamePrompt({
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 px-4">
       <form onSubmit={(event) => void submit(event)} className="w-full max-w-md border-2 border-line bg-surface p-5">
-        <h2 className="font-display text-3xl font-bold">Phantom @handle</h2>
+        <h2 className="font-display text-3xl font-bold">Choose a username</h2>
         <p className="mt-2 text-sm text-muted">
-          We look it up from your wallet. If that doesn't come back right away, type the @handle shown in Phantom, next to your profile picture and above the account number.
+          This is the name on your profile. Friends will see it instead of a wallet address.
         </p>
         <label className="mt-4 block text-xs font-medium uppercase tracking-[0.16em] text-muted" htmlFor="username">
-          Phantom @handle
+          Username
         </label>
         <TextInput
           id="username"
           value={value}
           autoFocus
-          maxLength={40}
-          placeholder="@yourhandle"
+          maxLength={24}
+          placeholder="your name"
           onChange={(event) => setValue(event.target.value)}
           className="mt-2"
         />
         {error ? <p className="mt-2 text-sm text-tan">{error}</p> : null}
         <PrimaryButton type="submit" className="mt-4" disabled={saving}>
-          {saving ? "Checking Phantom…" : "Use this @handle"}
+          {saving ? "Saving…" : "Save username"}
         </PrimaryButton>
       </form>
     </div>
@@ -234,18 +213,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const fromAuth = usableName(accountLabel(account));
   const fromProfile = account && user.id === account.id ? usableName(user.name) : "";
   const label = fromAuth || fromProfile || (devUser ? user.name : "");
-  const needsHandle = Boolean(account) && !devUser && !fromAuth && !fromProfile;
-  const [askForHandle, setAskForHandle] = useState(false);
-
-  useEffect(() => {
-    if (!needsHandle || !account) {
-      setAskForHandle(false);
-      return;
-    }
-    const reveal = setTimeout(() => setAskForHandle(true), 400);
-    void adoptPhantomHandle(account.id, account, setDisplayName);
-    return () => clearTimeout(reveal);
-  }, [needsHandle, account, setDisplayName]);
+  const needsName = Boolean(account) && !devUser && !fromAuth && !fromProfile;
 
   useLayoutEffect(() => {
     if (loading) return;
@@ -286,7 +254,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <>
                   <p className="min-w-0 truncate text-xs text-muted">{label ? `Signed in as ${label}` : "Signed in"}</p>
                   {devUser ? <UserSwitcher /> : null}
-                  <AccountMenu avatar={user.avatarUrl || avatarUrl} initial={(label.replace(/^@/, "")[0] ?? "?").toUpperCase()} />
+                  <AccountMenu avatar={user.avatarUrl || avatarUrl} initial={(label[0] ?? "?").toUpperCase()} />
                 </>
               ) : (
                 <Link
@@ -301,7 +269,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <main className="px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">{children}</main>
         </div>
       </div>
-      {needsHandle && askForHandle && account ? <UsernamePrompt account={account} onSave={setDisplayName} /> : null}
+      {needsName ? <UsernamePrompt onSave={setDisplayName} /> : null}
       <nav
         className={cn(
           "fixed inset-x-0 bottom-0 z-30 grid border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden",

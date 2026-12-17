@@ -113,7 +113,7 @@ function FriendsPage() {
                 key={friend.id}
                 className="flex items-center gap-3 border-2 border-line bg-surface px-4 py-3"
               >
-                <Avatar name={friend.name} hot={friend.id === "alexis"} />
+                <Avatar name={friend.name} src={friend.avatarUrl} seed={friend.id} />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{friend.name}</p>
                   <p className="truncate text-sm text-muted">

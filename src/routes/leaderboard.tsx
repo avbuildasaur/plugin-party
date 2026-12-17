@@ -67,7 +67,7 @@ function LeaderboardPage() {
                   )}
                 >
                   <span className="w-8 font-display text-lg font-bold tabular-nums text-tan">{index + 1}</span>
-                  <Avatar name={row.user.name} />
+                  <Avatar name={row.user.name} src={row.user.avatarUrl} seed={row.user.id} />
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">
                       {row.user.name}

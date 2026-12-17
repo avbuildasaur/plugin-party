@@ -144,7 +144,7 @@ function PluginPage() {
               return (
                 <li key={friend.id} className="border-2 border-line bg-surface px-4 py-3">
                   <div className="flex items-center gap-3">
-                    <Avatar name={friend.name} />
+                    <Avatar name={friend.name} src={friend.avatarUrl} seed={friend.id} />
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">{friend.name}</p>
                       <p className="text-sm text-muted">{formatMatch(score)} between {user.name} and {friend.name}</p>

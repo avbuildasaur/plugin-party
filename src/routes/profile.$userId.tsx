@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { SolanaTip } from "@/components/solana-tip";
-import { FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
+import { Avatar, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
 import { uploadAvatar } from "@/lib/remote";
 import { contributorPoints, totalRanked } from "@/lib/social";
 import { useParty } from "@/lib/store";
@@ -343,13 +343,7 @@ function ProfileHeader({
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
       <div className="shrink-0">
-        {shown ? (
-          <img src={shown} alt="" referrerPolicy="no-referrer" className="h-24 w-24 border-2 border-line object-cover" />
-        ) : (
-          <span className="grid h-24 w-24 place-items-center border-2 border-line bg-surface-2 text-2xl font-bold">
-            {(name[0] ?? "?").toUpperCase()}
-          </span>
-        )}
+        <Avatar name={name} src={shown} seed={person?.id ?? name} className="h-24 w-24" />
         {mine ? (
           <>
             <button type="button" className="mt-2 text-sm font-semibold text-lime" onClick={() => file.current?.click()}>

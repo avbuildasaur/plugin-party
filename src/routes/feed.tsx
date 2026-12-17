@@ -186,7 +186,7 @@ function FeedPage() {
                 return (
                   <li key={item.id} className="border-2 border-line bg-surface px-4 py-3">
                     <div className="flex items-start gap-3">
-                      <Avatar name={name} />
+                      <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
                       <div className="min-w-0">
                         <p className="text-sm leading-6">
                           <span className="font-semibold">{name}</span> ranked{" "}
@@ -213,7 +213,7 @@ function FeedPage() {
                 return (
                   <li key={item.id} className="border-2 border-line bg-surface px-4 py-3">
                     <div className="flex items-start gap-3">
-                      <Avatar name={name} />
+                      <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
                       <div className="min-w-0 flex-1">
                         <p className="text-sm leading-6">
                           <span className="font-semibold">{name}</span> {verb}{" "}
@@ -250,7 +250,7 @@ function FeedPage() {
               return (
                 <li key={item.id} className="border-2 border-tan/60 bg-surface px-4 py-3">
                   <div className="flex items-start gap-3">
-                    <Avatar name={name} />
+                    <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
                     <div className="min-w-0">
                       <p className="text-sm leading-6">
                         <span className="font-semibold">{headline}</span>

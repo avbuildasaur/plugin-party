@@ -6,7 +6,7 @@ import { currentUser, useParty } from "@/lib/store";
 import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
 import { accountLabel, usableName, usernameError } from "@/lib/account-name";
 import { solanaAddressFromAccount } from "@/lib/solana";
-import { cn, PrimaryButton, TextInput } from "./ui";
+import { Avatar, cn, PrimaryButton, TextInput } from "./ui";
 
 const NAV = [
   { to: "/", label: "My Plugins", icon: LayoutGrid, exact: true },
@@ -104,7 +104,7 @@ function UserSwitcher() {
   );
 }
 
-function AccountMenu({ avatar, initial }: { avatar: string; initial: string }) {
+function AccountMenu({ avatar, name }: { avatar: string; name: string }) {
   const user = useParty(currentUser);
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -125,13 +125,9 @@ function AccountMenu({ avatar, initial }: { avatar: string; initial: string }) {
         aria-label="Account menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="grid h-8 w-8 place-items-center overflow-hidden border-2 border-line bg-surface-2 text-xs font-bold text-fg hover:border-indigo"
+        className="h-8 w-8 overflow-hidden border-2 border-line bg-surface-2 hover:border-indigo"
       >
-        {avatar ? (
-          <img src={avatar} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-        ) : (
-          initial
-        )}
+        <Avatar name={name} src={avatar} seed={user.id} className="h-full w-full border-0" />
       </button>
       {open ? (
         <div className="absolute right-0 z-40 mt-2 w-56 border-2 border-line bg-surface p-3">
@@ -256,7 +252,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <>
                   <p className="min-w-0 truncate text-xs text-muted">{label ? `Signed in as ${label}` : "Signed in"}</p>
                   {devUser ? <UserSwitcher /> : null}
-                  <AccountMenu avatar={user.avatarUrl || avatarUrl} initial={(label[0] ?? "?").toUpperCase()} />
+                  <AccountMenu avatar={user.avatarUrl || avatarUrl} name={label || "You"} />
                 </>
               ) : (
                 <Link

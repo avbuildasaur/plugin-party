@@ -35,7 +35,7 @@ export function isAddressLike(value: string): boolean {
   if (!text) return false;
   if (/^0x[a-fA-F0-9]{40}$/.test(text)) return true;
   if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(text)) return true;
-  if (/^.{3,8}[….…]{1,3}.{3,8}$/.test(text) && !text.includes(" ")) return true;
+  if (/^.{3,8}[………]{1,3}.{3,8}$/.test(text) && !text.includes(" ")) return true;
   return false;
 }
 
@@ -43,12 +43,16 @@ export function isAddressLike(value: string): boolean {
 export function usableName(value: string | null | undefined): string {
   const text = value?.trim() ?? "";
   if (!text || text === "You" || text === "your account" || isAddressLike(text)) return "";
-  if (text.startsWith("@")) {
-    const handle = text.slice(1);
-    if (!/^[A-Za-z0-9]{2,40}$/.test(handle)) return "";
-    return `@${handle}`;
-  }
   return text;
+}
+
+export function usernameError(value: string): string | null {
+  const name = value.trim();
+  if (name.length < 2) return "Use at least 2 characters.";
+  if (name.length > 24) return "Keep it to 24 characters.";
+  if (isAddressLike(name)) return "That looks like a wallet address. Pick a name instead.";
+  if (!/^[A-Za-z0-9][A-Za-z0-9 _.-]*$/.test(name)) return "Use letters, numbers, spaces, or _ . -";
+  return null;
 }
 
 export function accountLabel(account: User | null | undefined): string {

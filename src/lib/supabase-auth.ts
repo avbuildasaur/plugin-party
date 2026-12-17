@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { resolveEthereumWallet, resolveSolanaWallet, withTimeout } from './wallet-providers';
-import { isWalletAddress, rememberWalletAddress } from './phantom-profile';
 
 const DEV_USERS = {
   ankit: { id: 'dev-ankit', email: 'ankit@plugin.party', name: 'Ankit' },
@@ -159,8 +158,6 @@ export async function signInWithSolana() {
         'Phantom did not finish connecting. Approve the connection and try again.',
       );
     }
-    const publicKey = wallet.publicKey?.toBase58?.() ?? wallet.publicKey?.toString?.() ?? '';
-    if (isWalletAddress(publicKey)) rememberWalletAddress(publicKey);
 
     const { error } = await withTimeout(
       supabase.auth.signInWithWeb3({

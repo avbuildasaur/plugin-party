@@ -2,7 +2,7 @@ import type { User } from "@supabase/supabase-js";
 import { createServerFn } from "@tanstack/react-start";
 import { isAddressLike } from "./account-name";
 import { supabase } from "./supabase";
-import { resolveSolanaWallet, withTimeout } from "./wallet-providers";
+import { resolveSolanaWallet } from "./wallet-providers";
 
 const WALLET_ADDRESS_KEY = "plugin-party-wallet-address";
 const HANDLE = /^[A-Za-z0-9]{2,40}$/;
@@ -131,7 +131,10 @@ export const fetchPhantomJson = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }): Promise<JsonResult> => {
     try {
-      const response = await fetch(data.url, { headers: { accept: "application/json" } });
+      const response = await fetch(data.url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(1200),
+    });
       const body = await response.text();
       return { status: response.status, body: body.slice(0, 20000) };
     } catch {
@@ -148,50 +151,48 @@ function parseBody(body: string): unknown {
   }
 }
 
-async function readJson(url: string): Promise<JsonResult> {
+async function readJson(url: string, serverFallback: boolean): Promise<JsonResult> {
+  const client = await clientRead(url);
+  const blocked = client.status === 0 || client.status === 401 || client.status === 403;
+  if (!blocked || !serverFallback) return client;
   try {
-    const response = await fetch(url, { headers: { accept: "application/json" } });
-    if (response.status === 401 || response.status === 403) throw new Error("blocked");
-    const body = await response.text();
-    return { status: response.status, body };
+    return await Promise.race([
+      fetchPhantomJson({ data: { url } }),
+      new Promise<JsonResult>((resolve) => setTimeout(() => resolve({ status: 0, body: "" }), 1200)),
+    ]);
   } catch {
-    try {
-      return await fetchPhantomJson({ data: { url } });
-    } catch {
-      return { status: 0, body: "" };
-    }
+    return { status: 0, body: "" };
   }
 }
 
-function usernameFromValue(value: unknown, depth = 0): string {
-  if (!value || typeof value !== "object" || depth > 3) return "";
-  const record = value as Record<string, unknown>;
-  for (const key of ["username", "preferredUsername", "handle"]) {
-    if (typeof record[key] === "string") {
-      const handle = normalizeHandle(record[key] as string);
-      if (handle) return handle;
-    }
+async function clientRead(url: string): Promise<JsonResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1200);
+  try {
+    const response = await fetch(url, { headers: { accept: "application/json" }, signal: controller.signal });
+    const body = await response.text();
+    return { status: response.status, body };
+  } catch {
+    return { status: 0, body: "" };
+  } finally {
+    clearTimeout(timer);
   }
-  for (const item of Object.values(record)) {
-    const nested = usernameFromValue(item, depth + 1);
-    if (nested) return nested;
-  }
-  return "";
 }
 
 async function liveWallet(): Promise<{ addresses: string[]; handle: string }> {
   const addresses: string[] = [];
   const solana = resolveSolanaWallet() as {
     publicKey?: { toBase58?: () => string; toString?: () => string };
-    isPhantom?: boolean;
-    request?: (args: { method: string; params?: unknown }) => Promise<unknown>;
   } | null;
   const key = solana?.publicKey?.toBase58?.() ?? solana?.publicKey?.toString?.() ?? "";
   if (isWalletAddress(key)) addresses.push(key);
   const phantomEth = (window as unknown as { phantom?: { ethereum?: { request?: (args: { method: string }) => Promise<unknown> } } }).phantom?.ethereum;
   if (typeof phantomEth?.request === "function") {
     try {
-      const accounts = await phantomEth.request({ method: "eth_accounts" });
+      const accounts = await Promise.race([
+        phantomEth.request({ method: "eth_accounts" }),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 400)),
+      ]);
       if (Array.isArray(accounts)) {
         for (const account of accounts) if (typeof account === "string" && isWalletAddress(account)) addresses.push(account);
       }
@@ -199,25 +200,15 @@ async function liveWallet(): Promise<{ addresses: string[]; handle: string }> {
       // Phantom may not be unlocked for Ethereum.
     }
   }
-  if (!solana?.isPhantom || typeof solana.request !== "function") return { addresses, handle: "" };
-  try {
-    const result = await withTimeout(
-      solana.request({ method: "phantom_getUser", params: {} }),
-      4000,
-      "Phantom user lookup timed out.",
-    );
-    const found = new Set(addresses);
-    walkAddresses(found, result, 0);
-    return { addresses: [...found], handle: usernameFromValue(result) };
-  } catch {
-    return { addresses, handle: "" };
-  }
+  return { addresses, handle: "" };
 }
 
-async function loadProfile(id: string): Promise<{ profile: PhantomProfile | null; unreachable: boolean; missing: boolean }> {
-  const result = await readJson(profileUrl(id));
+async function loadProfile(id: string, serverFallback: boolean): Promise<{ profile: PhantomProfile | null; unreachable: boolean; missing: boolean }> {
+  const result = await readJson(profileUrl(id), serverFallback);
   const json = parseBody(result.body);
-  if (result.status === 0) return { profile: null, unreachable: true, missing: false };
+  if (result.status === 0 || result.status === 401 || result.status === 403) {
+    return { profile: null, unreachable: true, missing: false };
+  }
   if (result.status === 404) return { profile: null, unreachable: false, missing: true };
   return { profile: result.status === 200 ? asProfile(json) : null, unreachable: false, missing: false };
 }
@@ -225,7 +216,7 @@ async function loadProfile(id: string): Promise<{ profile: PhantomProfile | null
 export async function confirmPhantomHandle(value: string, addresses: string[]): Promise<PhantomConfirm> {
   const handle = normalizeHandle(value);
   if (!handle) return { status: "missing" };
-  const loaded = await loadProfile(handle);
+  const loaded = await loadProfile(handle, true);
   if (loaded.unreachable) return { status: "unreachable" };
   if (loaded.missing || !loaded.profile) return { status: "missing" };
   if (!linkedTo(loaded.profile, addresses)) return { status: "mismatch" };
@@ -242,22 +233,20 @@ export async function confirmTypedPhantomHandle(value: string, account: User | n
 
 /** The @handle Phantom shows beside the profile picture, when this address is linked to it. */
 export async function lookupPhantomHandle(addresses: string[], injectedHandle = ""): Promise<string | null> {
-  const chain = [...new Set(addresses.filter((address) => isWalletAddress(address)))];
+  const chain = [...new Set(addresses.filter((address) => isWalletAddress(address)))].slice(0, 2);
   const injected = normalizeHandle(injectedHandle);
-  if (injected) {
-    const confirmed = await confirmPhantomHandle(injected, chain);
+  if (injected && !chain.length) return `@${injected}`;
+  const found = await Promise.all(chain.map((address) => handleForAddress(address)));
+  return found.find((handle) => handle) ?? null;
+}
+
+async function handleForAddress(address: string): Promise<string | null> {
+  const [direct, search] = await Promise.all([loadProfile(address, false), readJson(searchUrl(address), false)]);
+  if (direct.profile && linkedTo(direct.profile, [address])) return `@${direct.profile.username}`;
+  if (search.status !== 200) return null;
+  for (const name of usernamesFromSearch(parseBody(search.body)).slice(0, 2)) {
+    const confirmed = await confirmPhantomHandle(name, [address]);
     if (confirmed.status === "match") return confirmed.handle;
-    if (!chain.length) return `@${injected}`;
-  }
-  for (const address of chain) {
-    const direct = await loadProfile(address);
-    if (direct.profile && linkedTo(direct.profile, [address])) return `@${direct.profile.username}`;
-    const search = await readJson(searchUrl(address));
-    if (search.status !== 200) continue;
-    for (const name of usernamesFromSearch(parseBody(search.body))) {
-      const confirmed = await confirmPhantomHandle(name, [address]);
-      if (confirmed.status === "match") return confirmed.handle;
-    }
   }
   return null;
 }

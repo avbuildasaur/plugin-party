@@ -64,7 +64,7 @@ function UsernamePrompt({
       <form onSubmit={(event) => void submit(event)} className="w-full max-w-md border-2 border-line bg-surface p-5">
         <h2 className="font-display text-3xl font-bold">Phantom @handle</h2>
         <p className="mt-2 text-sm text-muted">
-          We couldn't read it from your wallet. Type the @handle shown in Phantom, right next to your profile picture and above the account number.
+          We look it up from your wallet. If that doesn't come back right away, type the @handle shown in Phantom, next to your profile picture and above the account number.
         </p>
         <label className="mt-4 block text-xs font-medium uppercase tracking-[0.16em] text-muted" htmlFor="username">
           Phantom @handle
@@ -235,22 +235,16 @@ export function Shell({ children }: { children: ReactNode }) {
   const fromProfile = account && user.id === account.id ? usableName(user.name) : "";
   const label = fromAuth || fromProfile || (devUser ? user.name : "");
   const needsHandle = Boolean(account) && !devUser && !fromAuth && !fromProfile;
-  const [handleLookup, setHandleLookup] = useState<"idle" | "looking" | "missing">("idle");
+  const [askForHandle, setAskForHandle] = useState(false);
 
   useEffect(() => {
     if (!needsHandle || !account) {
-      setHandleLookup("idle");
+      setAskForHandle(false);
       return;
     }
-    let cancelled = false;
-    setHandleLookup("looking");
-    void adoptPhantomHandle(account.id, account, setDisplayName).then((result) => {
-      if (cancelled) return;
-      setHandleLookup(result === "missing" ? "missing" : "idle");
-    });
-    return () => {
-      cancelled = true;
-    };
+    const reveal = setTimeout(() => setAskForHandle(true), 400);
+    void adoptPhantomHandle(account.id, account, setDisplayName);
+    return () => clearTimeout(reveal);
   }, [needsHandle, account, setDisplayName]);
 
   useLayoutEffect(() => {
@@ -290,13 +284,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="flex min-w-0 items-center justify-end gap-3">
               {signedIn ? (
                 <>
-                  <p className="min-w-0 truncate text-xs text-muted">
-                    {label
-                      ? `Signed in as ${label}`
-                      : handleLookup === "looking"
-                        ? "Looking up your Phantom @handle…"
-                        : "Signed in"}
-                  </p>
+                  <p className="min-w-0 truncate text-xs text-muted">{label ? `Signed in as ${label}` : "Signed in"}</p>
                   {devUser ? <UserSwitcher /> : null}
                   <AccountMenu avatar={user.avatarUrl || avatarUrl} initial={(label.replace(/^@/, "")[0] ?? "?").toUpperCase()} />
                 </>
@@ -313,9 +301,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <main className="px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">{children}</main>
         </div>
       </div>
-      {needsHandle && handleLookup === "missing" && account ? (
-        <UsernamePrompt account={account} onSave={setDisplayName} />
-      ) : null}
+      {needsHandle && askForHandle && account ? <UsernamePrompt account={account} onSave={setDisplayName} /> : null}
       <nav
         className={cn(
           "fixed inset-x-0 bottom-0 z-30 grid border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden",

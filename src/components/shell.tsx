@@ -18,7 +18,7 @@ const NAV = [
   { to: "/about", label: "About", icon: Music2, exact: false },
 ] as const;
 
-const GUEST_NAV = NAV.filter((item) => item.to === "/browse" || item.to === "/leaderboard" || item.to === "/about");
+const GUEST_NAV = NAV.filter((item) => item.to === "/browse" || item.to === "/feed" || item.to === "/leaderboard" || item.to === "/about");
 
 function UsernamePrompt({ onSave }: { onSave: (name: string) => Promise<string | null> }) {
   const [value, setValue] = useState("");
@@ -271,7 +271,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <nav
         className={cn(
           "fixed inset-x-0 bottom-0 z-30 grid border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden",
-          signedIn ? "grid-cols-7" : "grid-cols-3",
+          signedIn ? "grid-cols-7" : "grid-cols-4",
         )}
       >
         {nav.map((item) => (

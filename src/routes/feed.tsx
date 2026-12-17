@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Avatar } from "@/components/ui";
-import { formatStamp, friendFeed } from "@/lib/social";
+import { formatStamp, friendFeed, leaderboard } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
-import { CATEGORY_LABEL } from "@/lib/types";
+import { CATEGORIES, CATEGORY_LABEL } from "@/lib/types";
 
 export const Route = createFileRoute("/feed")({
   component: FeedPage,
@@ -37,7 +37,7 @@ type Activity =
       userId: string;
       title: string;
       pluginIds: string[];
-      reason: "friend" | "follow";
+      reason: "friend" | "follow" | "contributor";
     }
   | {
       kind: "note";
@@ -78,6 +78,7 @@ function FeedPage() {
   const guides = useParty((state) => state.pluginGuides ?? []);
   const clips = useParty((state) => state.pluginClips ?? []);
   const { user: account, loading } = useSupabaseAuth();
+  const votes = useParty((state) => state.votes ?? []);
   const rankingItems = friendFeed(feed, user);
   const [sounds, setSounds] = useState<SoundRow[]>([]);
 
@@ -98,21 +99,61 @@ function FeedPage() {
 
   const friendIds = new Set(user.friends);
   const followed = new Set(user.followedPlugins ?? []);
+  const guest = !account;
+  const topIds = guest
+    ? new Set(
+        leaderboard(
+          users,
+          votes,
+          [
+            ...notes.map((post) => ({ ...post, kind: "note" as const })),
+            ...guides.map((post) => ({ ...post, kind: "guide" as const })),
+            ...clips.map((post) => ({ ...post, kind: "clip" as const })),
+          ],
+          { period: "all", now: Date.now() },
+        )
+          .filter((row) => row.count > 0)
+          .map((row) => row.user.id),
+      )
+    : null;
 
-  const visible = (userId: string, pluginId: string) => friendIds.has(userId) || followed.has(pluginId);
+  const visible = (userId: string, pluginId: string) =>
+    topIds ? topIds.has(userId) : friendIds.has(userId) || followed.has(pluginId);
+
+  const guestRanks: Activity[] = topIds
+    ? users.flatMap((person) =>
+        topIds.has(person.id)
+          ? CATEGORIES.flatMap((category) =>
+              person.rankings[category].map(
+                (entry, index): Activity => ({
+                  kind: "rank",
+                  id: `feed-${person.id}-${entry.pluginId}`,
+                  timestamp: entry.rankedAt,
+                  userId: person.id,
+                  pluginId: entry.pluginId,
+                  category,
+                  rank: index + 1,
+                }),
+              ),
+            )
+          : [],
+      )
+    : [];
 
   const activities: Activity[] = [
-    ...rankingItems.map(
-      (item): Activity => ({
-        kind: "rank",
-        id: item.id,
-        timestamp: item.timestamp,
-        userId: item.userId,
-        pluginId: item.pluginId,
-        category: item.category,
-        rank: item.rank,
-      }),
-    ),
+    ...(topIds
+      ? guestRanks
+      : rankingItems.map(
+          (item): Activity => ({
+            kind: "rank",
+            id: item.id,
+            timestamp: item.timestamp,
+            userId: item.userId,
+            pluginId: item.pluginId,
+            category: item.category,
+            rank: item.rank,
+          }),
+        )),
     ...notes.flatMap((item): Activity[] =>
       visible(item.userId, item.pluginId)
         ? [{ kind: "note", id: item.id, timestamp: item.createdAt, userId: item.userId, pluginId: item.pluginId, body: item.body }]
@@ -143,40 +184,46 @@ function FeedPage() {
       const pluginIds = (sound.sound_plugins ?? []).map((row) => row.plugin_id);
       const isFriend = friendIds.has(actorId);
       const followedHit = pluginIds.some((id) => followed.has(id));
-      if (!isFriend && !followedHit) return [];
+      const fromTop = Boolean(topIds?.has(actorId));
+      if (!fromTop && !isFriend && !followedHit) return [];
+      const reason = fromTop ? "contributor" : isFriend ? "friend" : "follow";
       return [
         {
           kind: "sound",
-          id: `sound-${sound.id}-${isFriend ? "friend" : "follow"}`,
+          id: `sound-${sound.id}-${reason}`,
           timestamp: new Date(sound.created_at).getTime(),
           userId: actorId,
           title: sound.title || "Untitled",
           pluginIds,
-          reason: isFriend ? "friend" : "follow",
+          reason,
         },
       ];
     }),
   ].sort((a, b) => b.timestamp - a.timestamp);
+  const shown = topIds ? activities.slice(0, 40) : activities;
 
   if (loading) return null;
-  if (!account) return <Navigate to="/browse" replace />;
 
   return (
     <Shell>
       <div className="mx-auto max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Friends</p>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{guest ? "Top contributors" : "Friends"}</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">Feed</h1>
         <p className="mt-2 text-sm text-muted">
-          Rankings, notes, guides, and clips from friends, plus sounds on plugins you follow.
+          {guest
+            ? "Latest rankings, notes, guides, clips, and sounds from the people at the top of the board."
+            : "Rankings, notes, guides, and clips from friends, plus sounds on plugins you follow."}
         </p>
 
-        {activities.length === 0 ? (
+        {shown.length === 0 ? (
           <p className="mt-8 text-sm text-muted">
-            Nothing yet. Rank a plugin, follow one, or have a friend post a note, guide, or clip.
+            {guest
+              ? "Nothing from the top contributors yet."
+              : "Nothing yet. Rank a plugin, follow one, or have a friend post a note, guide, or clip."}
           </p>
         ) : (
           <ol className="mt-6 flex flex-col gap-2">
-            {activities.map((item) => {
+            {shown.map((item) => {
               const actor = users.find((person) => person.id === item.userId);
               const name = actor?.name ?? item.userId;
               if (item.kind === "rank") {
@@ -244,9 +291,9 @@ function FeedPage() {
                 .map((id) => plugins.find((entry) => entry.id === id))
                 .filter(Boolean);
               const headline =
-                item.reason === "friend"
-                  ? `${name} uploaded a sound`
-                  : `A plugin you follow was tagged in a new sound`;
+                item.reason === "follow"
+                  ? "A plugin you follow was tagged in a new sound"
+                  : `${name} uploaded a sound`;
               return (
                 <li key={item.id} className="border-2 border-tan/60 bg-surface px-4 py-3">
                   <div className="flex items-start gap-3">
@@ -277,7 +324,7 @@ function FeedPage() {
                         .
                       </p>
                       <p className="text-xs text-muted">
-                        {item.reason === "friend" ? "Friend upload" : "Followed plugin"} · {formatStamp(item.timestamp)}
+                        {item.reason === "friend" ? "Friend upload" : item.reason === "follow" ? "Followed plugin" : "Top contributor"} · {formatStamp(item.timestamp)}
                       </p>
                     </div>
                   </div>

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { SolanaTip } from "@/components/solana-tip";
-import { Avatar, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
+import { Avatar, cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
 import { uploadAvatar } from "@/lib/remote";
 import { contributorPoints, totalRanked } from "@/lib/social";
 import { useParty } from "@/lib/store";
@@ -31,6 +31,7 @@ function blankChains(userId: string): PluginChain[] {
 
 function ProfilePage() {
   const { userId } = Route.useParams();
+  const highlight = useRouterState({ select: (state) => state.location.hash }).replace(/^#/, "");
   const users = useParty((state) => state.users);
   const plugins = useParty((state) => state.plugins);
   const votes = useParty((state) => state.votes ?? []);
@@ -53,6 +54,11 @@ function ProfilePage() {
   const ranked = person ? rankedEntries(person) : [];
   const top = ranked.slice(0, 3);
   const byId = useMemo(() => new Map(plugins.map((plugin) => [plugin.id, plugin])), [plugins]);
+
+  useEffect(() => {
+    if (!highlight.startsWith("post-rank-")) return;
+    document.getElementById(highlight)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [highlight, ranked.length]);
   const noteCount = notes.filter((post) => post.userId === userId).length;
   const guideCount = guides.filter((post) => post.userId === userId).length;
   const clipCount = clips.filter((post) => post.userId === userId).length;
@@ -140,8 +146,16 @@ function ProfilePage() {
               <ol className="mt-3 flex flex-col gap-2">
                 {top.map((entry, index) => {
                   const plugin = byId.get(entry.pluginId);
+                  const topMark = highlight === `post-rank-${entry.pluginId}`;
                   return (
-                    <li key={entry.pluginId} className="flex items-baseline justify-between gap-3 border-2 border-line bg-surface px-4 py-3">
+                    <li
+                      key={entry.pluginId}
+                      id={topMark ? `post-rank-${entry.pluginId}` : undefined}
+                      className={cn(
+                        "flex items-baseline justify-between gap-3 border-2 px-4 py-3",
+                        topMark ? "scroll-mt-24 border-tan bg-tan/20" : "border-line bg-surface",
+                      )}
+                    >
                       <span className="text-sm text-muted">{index + 1}</span>
                       {plugin ? (
                         <Link to="/plugin/$pluginId" params={{ pluginId: plugin.id }} className="min-w-0 flex-1 truncate font-semibold text-lime">
@@ -159,7 +173,7 @@ function ProfilePage() {
           </section>
         ) : null}
 
-        {person && !mine ? (
+        {person && (!mine || highlight.startsWith("post-rank-")) ? (
           <section id="all-plugins" className="mt-8">
             <h2 className="font-display text-2xl font-bold">All ranked plugins</h2>
             {ranked.length === 0 ? (
@@ -175,8 +189,16 @@ function ProfilePage() {
                       <ol className="mt-2 flex flex-col gap-1">
                         {list.map((entry, index) => {
                           const plugin = byId.get(entry.pluginId);
+                          const marked = highlight === `post-rank-${entry.pluginId}`;
                           return (
-                            <li key={entry.pluginId} className="flex items-baseline gap-3 text-sm">
+                            <li
+                              key={entry.pluginId}
+                              id={marked && !top.some((item) => item.pluginId === entry.pluginId) ? `post-rank-${entry.pluginId}` : undefined}
+                              className={cn(
+                                "flex items-baseline gap-3 text-sm",
+                                marked && "scroll-mt-24 border-2 border-tan bg-tan/20 px-3 py-2",
+                              )}
+                            >
                               <span className="w-5 text-muted">{index + 1}</span>
                               {plugin ? (
                                 <Link to="/plugin/$pluginId" params={{ pluginId: plugin.id }} className="font-semibold text-lime">

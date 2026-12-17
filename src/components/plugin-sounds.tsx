@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { supabase } from "@/lib/supabase";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { ThemedAudio } from "@/components/themed-audio";
-import { FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
+import { cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
 import { UpvoteButton } from "@/components/upvote";
 import { useParty } from "@/lib/store";
 import type { Category } from "@/lib/types";
@@ -25,18 +25,20 @@ export function PluginSounds({
   pluginId,
   pluginName,
   category,
+  highlight = "",
 }: {
   pluginId: string;
   pluginName: string;
   category: Category;
+  highlight?: string;
 }) {
   if (category === "utility") {
-    return <UtilityUse pluginId={pluginId} pluginName={pluginName} visualOnly />;
+    return <UtilityUse pluginId={pluginId} pluginName={pluginName} visualOnly highlight={highlight} />;
   }
   return (
     <>
-      <AudioSounds pluginId={pluginId} pluginName={pluginName} />
-      <UtilityUse pluginId={pluginId} pluginName={pluginName} />
+      <AudioSounds pluginId={pluginId} pluginName={pluginName} highlight={highlight} />
+      <UtilityUse pluginId={pluginId} pluginName={pluginName} highlight={highlight} />
     </>
   );
 }
@@ -49,14 +51,25 @@ function displayName(users: { id: string; name: string }[], id: string) {
   return id;
 }
 
+function scrollToPost(id: string) {
+  if (!id.startsWith("post-")) return;
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function postBox(active: boolean) {
+  return cn("scroll-mt-24 border-2", active ? "border-tan bg-tan/20" : "border-line bg-bg");
+}
+
 function UtilityUse({
   pluginId,
   pluginName,
   visualOnly = false,
+  highlight = "",
 }: {
   pluginId: string;
   pluginName: string;
   visualOnly?: boolean;
+  highlight?: string;
 }) {
   const { user } = useSupabaseAuth();
   const catalogUsers = useParty((state) => state.users);
@@ -99,6 +112,10 @@ function UtilityUse({
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
   }, [pluginId, tick]);
+
+  useEffect(() => {
+    scrollToPost(highlight);
+  }, [highlight, notes.length, guides.length, clips.length]);
 
   const postNote = () => {
     addPluginNote(pluginId, note);
@@ -194,7 +211,7 @@ function UtilityUse({
         <div className="mt-5 flex flex-col gap-3">
           {notes.length === 0 ? <p className="text-sm text-muted">No notes yet.</p> : null}
           {notes.map((item) => (
-            <article key={item.id} className="border-2 border-line bg-bg px-4 py-3">
+            <article id={`post-note-${item.id}`} key={item.id} className={cn(postBox(highlight === `post-note-${item.id}`), "px-4 py-3")}>
               <div className="flex items-start justify-between gap-3">
                 <p className="text-sm leading-relaxed text-fg">{item.body}</p>
                 <UpvoteButton postId={item.id} kind="note" authorId={item.userId} />
@@ -248,7 +265,7 @@ function UtilityUse({
         <div className="mt-5 flex flex-col gap-3">
           {guides.length === 0 ? <p className="text-sm text-muted">No guides yet.</p> : null}
           {guides.map((item) => (
-            <article key={item.id} className="border-2 border-line bg-bg px-4 py-4">
+            <article id={`post-guide-${item.id}`} key={item.id} className={cn(postBox(highlight === `post-guide-${item.id}`), "px-4 py-4")}>
               <div className="flex items-start justify-between gap-3">
                 <h3 className="font-display text-2xl font-bold tracking-tight">{item.title}</h3>
                 <UpvoteButton postId={item.id} kind="guide" authorId={item.userId} />
@@ -302,7 +319,7 @@ function UtilityUse({
             const visible = [...remote, ...clips.filter((clip) => !remote.some((item) => item.id === clip.id))];
             if (visible.length === 0) return <p className="text-sm text-muted">No clips yet.</p>;
             return visible.map((clip) => (
-            <article key={clip.id} className="border-2 border-line bg-bg p-3">
+            <article id={`post-clip-${clip.id}`} key={clip.id} className={cn(postBox(highlight === `post-clip-${clip.id}`), "p-3")}>
               <div className="flex items-start justify-between gap-3">
                 <p className="font-semibold">{clip.title}</p>
                 <UpvoteButton postId={clip.id} kind="clip" authorId={clip.userId} />
@@ -318,7 +335,7 @@ function UtilityUse({
   );
 }
 
-function AudioSounds({ pluginId, pluginName }: { pluginId: string; pluginName: string }) {
+function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: string; pluginName: string; highlight?: string }) {
   const { user } = useSupabaseAuth();
   const catalogUsers = useParty((state) => state.users);
   const [sounds, setSounds] = useState<Sound[]>([]);
@@ -350,6 +367,10 @@ function AudioSounds({ pluginId, pluginName }: { pluginId: string; pluginName: s
   useEffect(() => {
     void load();
   }, [pluginId]);
+
+  useEffect(() => {
+    if (!loading) scrollToPost(highlight);
+  }, [highlight, loading, sounds.length]);
 
   const handleUpload = async (picked: File) => {
     if (!user) return;
@@ -429,7 +450,7 @@ function AudioSounds({ pluginId, pluginName }: { pluginId: string; pluginName: s
         {loading && <p className="text-sm text-muted">Loading sounds…</p>}
         {!loading && sounds.length === 0 && <p className="text-sm text-muted">No sounds yet for this plugin.</p>}
         {sounds.map((sound) => (
-          <div key={sound.id} className="border-2 border-line bg-bg p-3">
+          <div id={`post-sound-${sound.id}`} key={sound.id} className={cn(postBox(highlight === `post-sound-${sound.id}`), "p-3")}>
             <div className="flex items-start justify-between gap-3">
               <p className="font-medium">{sound.title || "Untitled"}</p>
               <UpvoteButton postId={sound.id} kind="sound" authorId={sound.user_id} />

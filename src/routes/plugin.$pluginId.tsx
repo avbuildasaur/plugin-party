@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Avatar, GhostButton, MakerLink, PluginArt, PluginBlurb, PluginMeta, PrimaryButton, ScoreMeter } from "@/components/ui";
 import { explainRanking } from "@/lib/ranking";
@@ -14,6 +14,7 @@ export const Route = createFileRoute("/plugin/$pluginId")({
 
 function PluginPage() {
   const { pluginId } = Route.useParams();
+  const highlight = useRouterState({ select: (state) => state.location.hash }).replace(/^#/, "");
   const navigate = useNavigate();
   const plugins = useParty((state) => state.plugins);
   const users = useParty((state) => state.users);
@@ -132,7 +133,7 @@ function PluginPage() {
         </section>
         ) : null}
 
-        <PluginSounds pluginId={plugin.id} pluginName={plugin.name} category={plugin.category} />
+        <PluginSounds pluginId={plugin.id} pluginName={plugin.name} category={plugin.category} highlight={highlight} />
 
         {account ? (
         <section className="mt-6">

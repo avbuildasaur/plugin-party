@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
-import { Avatar } from "@/components/ui";
+import { Avatar, cn } from "@/components/ui";
 import { formatStamp, friendFeed, leaderboard } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
@@ -33,6 +33,7 @@ type Activity =
   | {
       kind: "sound";
       id: string;
+      soundId: string;
       timestamp: number;
       userId: string;
       title: string;
@@ -64,6 +65,31 @@ type Activity =
       pluginId: string;
       title: string;
     };
+
+function PostLink({ item, className, children }: { item: Activity; className?: string; children: ReactNode }) {
+  const box = cn("block border-2 border-line bg-surface px-4 py-3 hover:border-tan", className);
+  if (item.kind === "rank") {
+    return (
+      <Link to="/profile/$userId" params={{ userId: item.userId }} hash={`post-rank-${item.pluginId}`} className={box}>
+        {children}
+      </Link>
+    );
+  }
+  if (item.kind === "sound") {
+    const pluginId = item.pluginIds[0];
+    if (!pluginId) return <div className={box}>{children}</div>;
+    return (
+      <Link to="/plugin/$pluginId" params={{ pluginId }} hash={`post-sound-${item.soundId}`} className={box}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <Link to="/plugin/$pluginId" params={{ pluginId: item.pluginId }} hash={`post-${item.kind}-${item.id}`} className={box}>
+      {children}
+    </Link>
+  );
+}
 
 function partyId(id: string): string {
   return id.startsWith("dev-") ? id.slice(4) : id;
@@ -191,6 +217,7 @@ function FeedPage() {
         {
           kind: "sound",
           id: `sound-${sound.id}-${reason}`,
+          soundId: sound.id,
           timestamp: new Date(sound.created_at).getTime(),
           userId: actorId,
           title: sound.title || "Untitled",
@@ -231,24 +258,20 @@ function FeedPage() {
                 const pluginName = plugin?.name ?? "a plugin";
                 const category = CATEGORY_LABEL[item.category as keyof typeof CATEGORY_LABEL] ?? item.category;
                 return (
-                  <li key={item.id} className="border-2 border-line bg-surface px-4 py-3">
-                    <div className="flex items-start gap-3">
-                      <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
-                      <div className="min-w-0">
-                        <p className="text-sm leading-6">
-                          <span className="font-semibold">{name}</span> ranked{" "}
-                          {plugin ? (
-                            <Link to="/plugin/$pluginId" params={{ pluginId: plugin.id }} className="font-semibold text-lime">
-                              {pluginName}
-                            </Link>
-                          ) : (
-                            pluginName
-                          )}{" "}
-                          <span className="font-semibold tabular-nums">#{item.rank}</span> in {category}.
-                        </p>
-                        <p className="text-xs text-muted">{formatStamp(item.timestamp)}</p>
+                  <li key={item.id}>
+                    <PostLink item={item}>
+                      <div className="flex items-start gap-3">
+                        <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
+                        <div className="min-w-0">
+                          <p className="text-sm leading-6">
+                            <span className="font-semibold">{name}</span> ranked{" "}
+                            <span className="font-semibold text-lime">{pluginName}</span>{" "}
+                            <span className="font-semibold tabular-nums">#{item.rank}</span> in {category}.
+                          </p>
+                          <p className="text-xs text-muted">{formatStamp(item.timestamp)}</p>
+                        </div>
                       </div>
-                    </div>
+                    </PostLink>
                   </li>
                 );
               }
@@ -258,76 +281,60 @@ function FeedPage() {
                 const pluginName = plugin?.name ?? "a plugin";
                 const verb = item.kind === "note" ? "wrote a note on" : item.kind === "guide" ? "published a guide for" : "posted a clip of";
                 return (
-                  <li key={item.id} className="border-2 border-line bg-surface px-4 py-3">
-                    <div className="flex items-start gap-3">
-                      <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm leading-6">
-                          <span className="font-semibold">{name}</span> {verb}{" "}
-                          {plugin ? (
-                            <Link to="/plugin/$pluginId" params={{ pluginId: plugin.id }} className="font-semibold text-lime">
-                              {pluginName}
-                            </Link>
-                          ) : (
-                            pluginName
-                          )}
-                          .
-                        </p>
-                        {item.kind === "guide" ? (
-                          <p className="mt-1 font-display text-xl font-bold tracking-tight">{item.title}</p>
-                        ) : null}
-                        {item.kind === "clip" ? <p className="mt-1 text-sm text-tan">{item.title}</p> : null}
-                        {item.kind !== "clip" ? (
-                          <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-sm leading-relaxed text-fg">{item.body}</p>
-                        ) : null}
-                        <p className="mt-2 text-xs text-muted">{formatStamp(item.timestamp)}</p>
+                  <li key={item.id}>
+                    <PostLink item={item}>
+                      <div className="flex items-start gap-3">
+                        <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm leading-6">
+                            <span className="font-semibold">{name}</span> {verb}{" "}
+                            <span className="font-semibold text-lime">{pluginName}</span>.
+                          </p>
+                          {item.kind === "guide" ? (
+                            <p className="mt-1 font-display text-xl font-bold tracking-tight">{item.title}</p>
+                          ) : null}
+                          {item.kind === "clip" ? <p className="mt-1 text-sm text-tan">{item.title}</p> : null}
+                          {item.kind !== "clip" ? (
+                            <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-sm leading-relaxed text-fg">{item.body}</p>
+                          ) : null}
+                          <p className="mt-2 text-xs text-muted">{formatStamp(item.timestamp)}</p>
+                        </div>
                       </div>
-                    </div>
+                    </PostLink>
                   </li>
                 );
               }
 
               const tagged = item.pluginIds
                 .map((id) => plugins.find((entry) => entry.id === id))
-                .filter(Boolean);
+                .filter((plugin): plugin is NonNullable<typeof plugin> => Boolean(plugin));
               const headline =
                 item.reason === "follow"
                   ? "A plugin you follow was tagged in a new sound"
                   : `${name} uploaded a sound`;
               return (
-                <li key={item.id} className="border-2 border-tan/60 bg-surface px-4 py-3">
-                  <div className="flex items-start gap-3">
-                    <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
-                    <div className="min-w-0">
-                      <p className="text-sm leading-6">
-                        <span className="font-semibold">{headline}</span>
-                        {item.reason === "follow" ? ` by ${name}` : ""}.{" "}
-                        <span className="text-tan">{item.title}</span>
-                        {tagged.length > 0 && (
-                          <>
-                            {" "}
-                            using{" "}
-                            {tagged.map((plugin, index) => (
-                              <span key={plugin!.id}>
-                                {index > 0 ? ", " : ""}
-                                <Link
-                                  to="/plugin/$pluginId"
-                                  params={{ pluginId: plugin!.id }}
-                                  className="font-semibold text-lime"
-                                >
-                                  {plugin!.name}
-                                </Link>
-                              </span>
-                            ))}
-                          </>
-                        )}
-                        .
-                      </p>
-                      <p className="text-xs text-muted">
-                        {item.reason === "friend" ? "Friend upload" : item.reason === "follow" ? "Followed plugin" : "Top contributor"} · {formatStamp(item.timestamp)}
-                      </p>
+                <li key={item.id}>
+                  <PostLink item={item} className="border-tan/60">
+                    <div className="flex items-start gap-3">
+                      <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
+                      <div className="min-w-0">
+                        <p className="text-sm leading-6">
+                          <span className="font-semibold">{headline}</span>
+                          {item.reason === "follow" ? ` by ${name}` : ""}. <span className="text-tan">{item.title}</span>
+                          {tagged.length > 0 && (
+                            <>
+                              {" "}
+                              using {tagged.map((plugin) => plugin.name).join(", ")}
+                            </>
+                          )}
+                          .
+                        </p>
+                        <p className="text-xs text-muted">
+                          {item.reason === "friend" ? "Friend upload" : item.reason === "follow" ? "Followed plugin" : "Top contributor"} · {formatStamp(item.timestamp)}
+                        </p>
+                      </div>
                     </div>
-                  </div>
+                  </PostLink>
                 </li>
               );
             })}

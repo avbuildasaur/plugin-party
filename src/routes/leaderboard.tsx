@@ -77,7 +77,7 @@ function LeaderboardPage() {
                   </div>
                   <p className="text-right">
                     <span className="block font-display text-2xl font-bold tabular-nums">{row.count}</span>
-                    <span className="text-xs text-muted">{row.count === 1 ? "point" : "points"}</span>
+                    <span className="block text-lg leading-none" aria-label={row.count === 1 ? "1 fire" : `${row.count} fires`}>🔥</span>
                   </p>
                 </Link>
               </li>

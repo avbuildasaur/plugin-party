@@ -274,14 +274,15 @@ create trigger friendships_mirror
   after insert on public.friendships
   for each row execute function public.mirror_friendship();
 
+drop function if exists public.search_profiles(text);
 create or replace function public.search_profiles(query text)
-returns table (id uuid, name text, email text)
+returns table (id uuid, name text)
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select p.id, p.name, p.email
+  select p.id, p.name
   from public.profiles p
   where auth.uid() is not null
     and char_length(trim(query)) >= 2

@@ -18,7 +18,7 @@ function FriendsPage() {
   const removeFriend = useParty((state) => state.removeFriend);
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
-  const [results, setResults] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [results, setResults] = useState<Array<{ id: string; name: string }>>([]);
   const { user: account, loading } = useSupabaseAuth();
 
   useEffect(() => {
@@ -31,7 +31,7 @@ function FriendsPage() {
     const timer = window.setTimeout(() => {
       void supabase.rpc("search_profiles", { query: needle }).then(({ data }) => {
         if (cancel) return;
-        const rows = (data ?? []) as Array<{ id: string; name: string; email: string }>;
+        const rows = (data ?? []) as Array<{ id: string; name: string }>;
         setResults(rows);
       });
     }, 180);
@@ -93,7 +93,6 @@ function FriendsPage() {
                 <li key={person.id} className="flex items-center gap-3 border-2 border-line bg-bg px-3 py-2">
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{person.name}</p>
-                    {person.email ? <p className="truncate text-sm text-muted">{person.email}</p> : null}
                   </div>
                   <PrimaryButton type="button" className="h-10 shrink-0 px-3" disabled={already} onClick={() => add(person.id)}>
                     {already ? "Friends" : "Add"}

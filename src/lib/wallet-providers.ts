@@ -10,6 +10,7 @@ type SolanaLike = {
   connect?: () => Promise<unknown>;
   isConnected?: boolean;
   isPhantom?: boolean;
+  publicKey?: { toBase58?: () => string; toString?: () => string } | null;
   signIn?: unknown;
   signMessage?: unknown;
 };

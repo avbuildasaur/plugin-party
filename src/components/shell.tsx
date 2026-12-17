@@ -1,11 +1,16 @@
-import type { ReactNode } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { AudioLines, Flame, LayoutGrid, Music2, Search, Trophy, Users } from "lucide-react";
 import { currentUser, useParty } from "@/lib/store";
 import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
-import { accountLabel } from "@/lib/account-name";
-import { cn } from "./ui";
+import { accountLabel, usableName } from "@/lib/account-name";
+import {
+  adoptPhantomHandle,
+  confirmTypedPhantomHandle,
+  type PhantomConfirm,
+} from "@/lib/phantom-profile";
+import { cn, PrimaryButton, TextInput } from "./ui";
 
 const NAV = [
   { to: "/", label: "My Plugins", icon: LayoutGrid, exact: true },
@@ -18,6 +23,69 @@ const NAV = [
 ] as const;
 
 const GUEST_NAV = NAV.filter((item) => item.to === "/browse" || item.to === "/leaderboard" || item.to === "/about");
+
+function phantomPromptError(result: PhantomConfirm): string {
+  if (result.status === "missing") return "Phantom doesn't have that @handle.";
+  if (result.status === "mismatch") {
+    return "That @handle isn't linked to this wallet. Use the one beside your profile picture in Phantom.";
+  }
+  if (result.status === "unreachable") return "Couldn't reach Phantom to confirm that @handle. Try again.";
+  return "";
+}
+
+function UsernamePrompt({
+  account,
+  onSave,
+}: {
+  account: NonNullable<ReturnType<typeof useSupabaseAuth>["user"]>;
+  onSave: (name: string) => Promise<string | null>;
+}) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    const result = await confirmTypedPhantomHandle(value, account);
+    if (result.status !== "match") {
+      setSaving(false);
+      setError(phantomPromptError(result));
+      return;
+    }
+    const message = await onSave(result.handle);
+    setSaving(false);
+    if (message) setError(message);
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 px-4">
+      <form onSubmit={(event) => void submit(event)} className="w-full max-w-md border-2 border-line bg-surface p-5">
+        <h2 className="font-display text-3xl font-bold">Phantom @handle</h2>
+        <p className="mt-2 text-sm text-muted">
+          We couldn't read it from your wallet. Type the @handle shown in Phantom, right next to your profile picture and above the account number.
+        </p>
+        <label className="mt-4 block text-xs font-medium uppercase tracking-[0.16em] text-muted" htmlFor="username">
+          Phantom @handle
+        </label>
+        <TextInput
+          id="username"
+          value={value}
+          autoFocus
+          maxLength={40}
+          placeholder="@yourhandle"
+          onChange={(event) => setValue(event.target.value)}
+          className="mt-2"
+        />
+        {error ? <p className="mt-2 text-sm text-tan">{error}</p> : null}
+        <PrimaryButton type="submit" className="mt-4" disabled={saving}>
+          {saving ? "Checking Phantom…" : "Use this @handle"}
+        </PrimaryButton>
+      </form>
+    </div>
+  );
+}
 
 function Wordmark({ to }: { to: "/" | "/browse" }) {
   return (
@@ -156,29 +224,50 @@ export function Shell({ children }: { children: ReactNode }) {
   const user = useParty(currentUser);
   const adoptAccount = useParty((state) => state.adoptAccount);
   const refreshFromServer = useParty((state) => state.refreshFromServer);
+  const setDisplayName = useParty((state) => state.setDisplayName);
   const { user: account, loading, devUser } = useSupabaseAuth();
   const signedIn = !loading && Boolean(account);
   const nav = signedIn ? NAV : GUEST_NAV;
   const home = signedIn ? "/" : "/browse";
   const meta = account?.user_metadata ?? {};
   const avatarUrl = stringField(meta.avatar_url) || stringField(meta.picture);
-  const named = accountLabel(account);
-  const label = named || (devUser ? user.name : "");
+  const fromAuth = usableName(accountLabel(account));
+  const fromProfile = account && user.id === account.id ? usableName(user.name) : "";
+  const label = fromAuth || fromProfile || (devUser ? user.name : "");
+  const needsHandle = Boolean(account) && !devUser && !fromAuth && !fromProfile;
+  const [handleLookup, setHandleLookup] = useState<"idle" | "looking" | "missing">("idle");
+
+  useEffect(() => {
+    if (!needsHandle || !account) {
+      setHandleLookup("idle");
+      return;
+    }
+    let cancelled = false;
+    setHandleLookup("looking");
+    void adoptPhantomHandle(account.id, account, setDisplayName).then((result) => {
+      if (cancelled) return;
+      setHandleLookup(result === "missing" ? "missing" : "idle");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsHandle, account, setDisplayName]);
 
   useLayoutEffect(() => {
     if (loading) return;
     if (!devUser && account) {
+      const name = fromAuth || fromProfile;
       const profile = {
         id: account.id,
-        name: named || (user.name !== "You" ? user.name : label) || label,
+        name,
         email: account.email ?? "",
       };
-      adoptAccount(profile);
+      if (name || user.id !== account.id) adoptAccount({ ...profile, name: name || "You" });
       void refreshFromServer(profile);
       return;
     }
     void refreshFromServer(null);
-  }, [loading, account, devUser, adoptAccount, refreshFromServer, named, label, user.name, meta.global_name, meta.full_name, meta.name, meta.preferred_username]);
+  }, [loading, account, devUser, adoptAccount, refreshFromServer, fromAuth, fromProfile, user.id, meta.global_name, meta.full_name, meta.name, meta.preferred_username, meta.username]);
 
   return (
     <div className="min-h-dvh bg-bg text-fg">
@@ -201,9 +290,15 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="flex min-w-0 items-center justify-end gap-3">
               {signedIn ? (
                 <>
-                  <p className="min-w-0 truncate text-xs text-muted">{label ? `Signed in as ${label}` : "Signed in"}</p>
+                  <p className="min-w-0 truncate text-xs text-muted">
+                    {label
+                      ? `Signed in as ${label}`
+                      : handleLookup === "looking"
+                        ? "Looking up your Phantom @handle…"
+                        : "Signed in"}
+                  </p>
                   {devUser ? <UserSwitcher /> : null}
-                  <AccountMenu avatar={user.avatarUrl || avatarUrl} initial={(label[0] ?? "?").toUpperCase()} />
+                  <AccountMenu avatar={user.avatarUrl || avatarUrl} initial={(label.replace(/^@/, "")[0] ?? "?").toUpperCase()} />
                 </>
               ) : (
                 <Link
@@ -218,6 +313,9 @@ export function Shell({ children }: { children: ReactNode }) {
           <main className="px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">{children}</main>
         </div>
       </div>
+      {needsHandle && handleLookup === "missing" && account ? (
+        <UsernamePrompt account={account} onSave={setDisplayName} />
+      ) : null}
       <nav
         className={cn(
           "fixed inset-x-0 bottom-0 z-30 grid border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden",

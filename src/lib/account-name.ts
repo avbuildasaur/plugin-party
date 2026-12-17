@@ -29,39 +29,35 @@ export function accountDisplayName(account: User | null | undefined): string {
   return "";
 }
 
-function walletAddressFromAccount(account: User): string {
-  const meta = (account.user_metadata ?? {}) as Record<string, unknown>;
-  const claims = meta.custom_claims;
-  const candidates: unknown[] = [meta.address, meta.wallet_address];
-  if (claims && typeof claims === "object") {
-    candidates.push((claims as Record<string, unknown>).address);
-  }
-  for (const identity of account.identities ?? []) {
-    const data = identity.identity_data as Record<string, unknown> | undefined;
-    candidates.push(data?.address);
-  }
-  for (const value of candidates) {
-    if (typeof value === "string" && value.trim()) return value.trim();
-  }
-  return "";
+/** True for a raw wallet address or the shortened form we used to show. */
+export function isAddressLike(value: string): boolean {
+  const text = value.trim();
+  if (!text) return false;
+  if (/^0x[a-fA-F0-9]{40}$/.test(text)) return true;
+  if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(text)) return true;
+  if (/^.{3,8}[….…]{1,3}.{3,8}$/.test(text) && !text.includes(" ")) return true;
+  return false;
 }
 
-export function shortWalletAddress(address: string): string {
-  const value = address.trim();
-  if (value.length < 12) return value;
-  return `${value.slice(0, 4)}…${value.slice(-4)}`;
+/** A name people chose. Empty when it is missing, "You", or a wallet address. */
+export function usableName(value: string | null | undefined): string {
+  const text = value?.trim() ?? "";
+  if (!text || text === "You" || text === "your account" || isAddressLike(text)) return "";
+  if (text.startsWith("@")) {
+    const handle = text.slice(1);
+    if (!/^[A-Za-z0-9]{2,40}$/.test(handle)) return "";
+    return `@${handle}`;
+  }
+  return text;
 }
 
-/** Discord or OAuth name, otherwise a shortened wallet address or email name. */
 export function accountLabel(account: User | null | undefined): string {
   if (!account) return "";
-  const named = accountDisplayName(account);
+  const named = usableName(accountDisplayName(account));
   if (named) return named;
-  const wallet = walletAddressFromAccount(account);
-  if (wallet) return shortWalletAddress(wallet);
   if (account.email?.includes("@")) {
-    const local = account.email.split("@")[0]?.trim();
-    if (local) return local;
+    const local = account.email.split("@")[0]?.trim() ?? "";
+    if (usableName(local) && !/wallet/i.test(account.email)) return local;
   }
   return "";
 }

@@ -11,6 +11,7 @@ import {
   removeGas,
   savePluginChains,
   saveProfileDetails,
+  saveDisplayName,
   saveBehindTheScenes,
   saveCategory,
   saveClipRow,
@@ -67,6 +68,7 @@ interface PartyState {
   gasOwnPost: (postId: string, kind: PostKind) => void;
   setBehindTheScenes: (value: boolean) => void;
   updateProfile: (patch: { bio: string; link: string; avatarUrl?: string }) => Promise<string | null>;
+  setDisplayName: (name: string) => Promise<string | null>;
   chains: PluginChain[];
   saveChains: (chains: PluginChain[]) => Promise<string | null>;
 }
@@ -435,6 +437,17 @@ export const useParty = create<PartyState>()(
           ),
         }));
         return saveProfileDetails(meId, patch);
+      },
+      setDisplayName: async (name) => {
+        const meId = get().currentUserId;
+        const email = get().users.find((user) => user.id === meId)?.email ?? "";
+        const error = await saveDisplayName(meId, name, email);
+        if (error) return error;
+        const clean = name.trim();
+        set((current) => ({
+          users: current.users.map((user) => (user.id === meId ? { ...user, name: clean } : user)),
+        }));
+        return null;
       },
       chains: [],
       saveChains: async (chains) => {

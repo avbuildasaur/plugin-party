@@ -1,4 +1,5 @@
 import { CATALOG } from "./catalog";
+import { usableName } from "./account-name";
 import { supabase } from "./supabase";
 import { blankRankings, CATEGORIES, type Category, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type User, type Vote } from "./types";
 
@@ -294,10 +295,30 @@ export async function ensureCatalog(userId: string): Promise<void> {
 
 export async function upsertProfile(profile: { id: string; name: string; email: string }): Promise<void> {
   if (!isAccountId(profile.id)) return;
+  const incoming = usableName(profile.name);
+  let name = incoming;
+  if (!name) {
+    const { data } = await supabase.from("profiles").select("name").eq("id", profile.id).maybeSingle();
+    name = usableName(data?.name) || "You";
+  }
   await supabase.from("profiles").upsert(
-    { id: profile.id, name: profile.name || "You", email: profile.email },
+    { id: profile.id, name, email: profile.email },
     { onConflict: "id" },
   );
+}
+
+export async function saveDisplayName(userId: string, name: string, email: string): Promise<string | null> {
+  const clean = usableName(name);
+  if (!isAccountId(userId) || !clean) return "Pick a username.";
+  const { error } = await supabase.from("profiles").upsert(
+    { id: userId, name: clean, email },
+    { onConflict: "id" },
+  );
+  if (error) return error.message;
+  await supabase.auth.updateUser({
+    data: { username: clean, preferred_username: clean, name: clean },
+  });
+  return null;
 }
 
 export async function savePlugin(plugin: Plugin, userId: string): Promise<void> {

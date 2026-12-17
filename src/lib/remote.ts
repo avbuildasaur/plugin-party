@@ -86,10 +86,11 @@ async function loadProfiles() {
   let columns = [...PROFILE_COLUMNS];
   let res = await supabase.from("profiles").select(columns.join(", "));
   while (res.error && columns.length > 6) {
-    const missing = columns.find((column) => {
-      const message = res.error?.message ?? "";
-      return new RegExp(`\\b${column}\\b`, "i").test(message) && /column|schema cache/i.test(message);
-    });
+    const message = res.error.message ?? "";
+    let missing = columns.find(
+      (column) => new RegExp(`\\b${column}\\b`, "i").test(message) && /column|schema cache/i.test(message),
+    );
+    if (!missing && /permission denied/i.test(message) && columns.includes("solana_address")) missing = "solana_address";
     if (!missing) break;
     columns = columns.filter((column) => column !== missing);
     res = await supabase.from("profiles").select(columns.join(", "));

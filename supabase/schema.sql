@@ -22,6 +22,7 @@ alter table public.profiles add column if not exists avatar_url text;
 alter table public.profiles add column if not exists username text;
 alter table public.profiles add column if not exists solana_address text;
 create unique index if not exists profiles_solana_address on public.profiles (solana_address) where solana_address is not null;
+grant select (solana_address) on table public.profiles to anon, authenticated;
 
 create table if not exists public.plugins (
   id text primary key,

@@ -75,9 +75,9 @@ function LeaderboardPage() {
                     </p>
                     <p className="text-sm text-muted">{row.user.email}</p>
                   </div>
-                  <p className="text-right">
-                    <span className="block text-lg leading-none" aria-hidden="true">🔥</span>
-                    <span className="mt-1 block font-display text-2xl font-bold tabular-nums">{row.count}</span>
+                  <p className="flex w-12 flex-col items-center">
+                    <span className="text-lg leading-none" aria-hidden="true">🔥</span>
+                    <span className="mt-1 font-display text-2xl font-bold tabular-nums">{row.count}</span>
                     <span className="sr-only">{row.count === 1 ? "1 fire" : `${row.count} fires`}</span>
                   </p>
                 </Link>

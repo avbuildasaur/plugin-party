@@ -17,6 +17,7 @@ export function clipPublicUrl(path: string): string {
 type ProfileRow = {
   id: string;
   name: string;
+  username?: string | null;
   email: string;
   behind_the_scenes: boolean;
   streak_current: number;
@@ -66,7 +67,8 @@ function stamp(value: string): number {
 }
 
 export async function fetchParty(): Promise<PartySnapshot | null> {
-  const profileColumns = "id, name, behind_the_scenes, streak_current, streak_longest, streak_last_date, bio, link, avatar_url";
+  const profileColumns = "id, name, username, behind_the_scenes, streak_current, streak_longest, streak_last_date, bio, link, avatar_url";
+  const profileRich = "id, name, behind_the_scenes, streak_current, streak_longest, streak_last_date, bio, link, avatar_url";
   const profileFallback = "id, name, behind_the_scenes, streak_current, streak_longest, streak_last_date";
   const [pluginsRes, profilesFirst, rankingsRes, friendsRes, followsRes, notesRes, guidesRes, clipsRes, gasRes, chainsRes] =
     await Promise.all([
@@ -81,9 +83,8 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       supabase.from("gas").select("post_kind, post_id, author_id, voter_id, created_at"),
       supabase.from("plugin_chains").select("user_id, slot, title, plugin_ids"),
     ]);
-  const profilesRes = profilesFirst.error
-    ? await supabase.from("profiles").select(profileFallback)
-    : profilesFirst;
+  let profilesRes = profilesFirst.error ? await supabase.from("profiles").select(profileRich) : profilesFirst;
+  if (profilesRes.error) profilesRes = await supabase.from("profiles").select(profileFallback);
 
   if (pluginsRes.error || profilesRes.error) return null;
 
@@ -103,7 +104,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
   for (const row of (profilesRes.data ?? []) as ProfileRow[]) {
     users.set(row.id, {
       id: row.id,
-      name: row.name,
+      name: usableName(row.username) || row.name,
       email: row.email ?? "",
       rankings: blankRankings(),
       streak: {
@@ -310,11 +311,20 @@ export async function upsertProfile(profile: { id: string; name: string; email: 
 export async function saveDisplayName(userId: string, name: string, email: string): Promise<string | null> {
   const clean = usableName(name);
   if (!isAccountId(userId) || !clean) return "Pick a username.";
-  const { error } = await supabase.from("profiles").upsert(
-    { id: userId, name: clean, email },
+  const withUsername = await supabase.from("profiles").upsert(
+    { id: userId, name: clean, username: clean, email },
     { onConflict: "id" },
   );
-  if (error) return error.message;
+  const missingColumn = withUsername.error && /username/i.test(withUsername.error.message) && /column|schema cache/i.test(withUsername.error.message);
+  if (missingColumn) {
+    const fallback = await supabase.from("profiles").upsert(
+      { id: userId, name: clean, email },
+      { onConflict: "id" },
+    );
+    if (fallback.error) return fallback.error.message;
+  } else if (withUsername.error) {
+    return withUsername.error.message;
+  }
   await supabase.auth.updateUser({
     data: { username: clean, preferred_username: clean, name: clean },
   });

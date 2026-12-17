@@ -19,6 +19,7 @@ create table if not exists public.profiles (
 alter table public.profiles add column if not exists bio text not null default '';
 alter table public.profiles add column if not exists link text not null default '';
 alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles add column if not exists username text;
 
 create table if not exists public.plugins (
   id text primary key,
@@ -284,6 +285,7 @@ as $$
     and p.id <> auth.uid()
     and (
       position(lower(trim(query)) in lower(p.name)) > 0
+      or position(lower(trim(query)) in lower(coalesce(p.username, ''))) > 0
       or position(lower(trim(query)) in lower(p.email)) > 0
     )
   order by p.name

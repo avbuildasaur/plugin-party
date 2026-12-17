@@ -63,6 +63,8 @@ export interface User {
   bio?: string;
   link?: string;
   avatarUrl?: string;
+  /** Solana address for producers who signed in with a Solana wallet. */
+  solanaAddress?: string;
 }
 
 export interface PluginChain {

@@ -5,6 +5,7 @@ import { AudioLines, Flame, LayoutGrid, Music2, Search, Trophy, Users } from "lu
 import { currentUser, useParty } from "@/lib/store";
 import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
 import { accountLabel, usableName, usernameError } from "@/lib/account-name";
+import { solanaAddressFromAccount } from "@/lib/solana";
 import { cn, PrimaryButton, TextInput } from "./ui";
 
 const NAV = [
@@ -223,6 +224,7 @@ export function Shell({ children }: { children: ReactNode }) {
         id: account.id,
         name,
         email: account.email ?? "",
+        solanaAddress: solanaAddressFromAccount(account),
       };
       if (name || user.id !== account.id) adoptAccount({ ...profile, name: name || "You" });
       void refreshFromServer(profile);

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { resolveEthereumWallet, resolveSolanaWallet, withTimeout } from './wallet-providers';
+import { saveSolanaAddress } from './remote';
+import { isSolanaAddress } from './solana';
 
 const DEV_USERS = {
   ankit: { id: 'dev-ankit', email: 'ankit@plugin.party', name: 'Ankit' },
@@ -159,7 +161,7 @@ export async function signInWithSolana() {
       );
     }
 
-    const { error } = await withTimeout(
+    const { data, error } = await withTimeout(
       supabase.auth.signInWithWeb3({
         chain: 'solana',
         statement: WEB3_STATEMENT,
@@ -168,6 +170,8 @@ export async function signInWithSolana() {
       WALLET_TIMEOUT_MS,
       'Solana sign-in timed out waiting for a signature. Approve the request in Phantom and try again.',
     );
+    const address = wallet.publicKey?.toBase58?.() ?? wallet.publicKey?.toString?.() ?? '';
+    if (!error && data.user && isSolanaAddress(address)) await saveSolanaAddress(data.user.id, address);
     return { error };
   } catch (error) {
     return { error: asError(error, 'Solana sign-in failed.') };

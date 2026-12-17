@@ -13,6 +13,8 @@ type SolanaLike = {
   publicKey?: { toBase58?: () => string; toString?: () => string } | null;
   signIn?: unknown;
   signMessage?: unknown;
+  signAndSendTransaction?: (transaction: unknown) => Promise<unknown>;
+  signTransaction?: (transaction: unknown) => Promise<{ serialize: () => Uint8Array }>;
 };
 
 function asEthereum(value: unknown): EthereumLike | null {

@@ -1,5 +1,6 @@
 import { CATALOG } from "./catalog";
 import { usableName } from "./account-name";
+import { isSolanaAddress } from "./solana";
 import { supabase } from "./supabase";
 import { blankRankings, CATEGORIES, type Category, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type User, type Vote } from "./types";
 
@@ -18,6 +19,7 @@ type ProfileRow = {
   id: string;
   name: string;
   username?: string | null;
+  solana_address?: string | null;
   email: string;
   behind_the_scenes: boolean;
   streak_current: number;
@@ -66,14 +68,43 @@ function stamp(value: string): number {
   return Number.isFinite(time) ? time : Date.now();
 }
 
+const PROFILE_COLUMNS = [
+  "id",
+  "name",
+  "username",
+  "solana_address",
+  "behind_the_scenes",
+  "streak_current",
+  "streak_longest",
+  "streak_last_date",
+  "bio",
+  "link",
+  "avatar_url",
+];
+
+async function loadProfiles() {
+  let columns = [...PROFILE_COLUMNS];
+  let res = await supabase.from("profiles").select(columns.join(", "));
+  while (res.error && columns.length > 6) {
+    const missing = columns.find((column) => {
+      const message = res.error?.message ?? "";
+      return new RegExp(`\\b${column}\\b`, "i").test(message) && /column|schema cache/i.test(message);
+    });
+    if (!missing) break;
+    columns = columns.filter((column) => column !== missing);
+    res = await supabase.from("profiles").select(columns.join(", "));
+  }
+  if (res.error) {
+    res = await supabase.from("profiles").select("id, name, behind_the_scenes, streak_current, streak_longest, streak_last_date");
+  }
+  return res;
+}
+
 export async function fetchParty(): Promise<PartySnapshot | null> {
-  const profileColumns = "id, name, username, behind_the_scenes, streak_current, streak_longest, streak_last_date, bio, link, avatar_url";
-  const profileRich = "id, name, behind_the_scenes, streak_current, streak_longest, streak_last_date, bio, link, avatar_url";
-  const profileFallback = "id, name, behind_the_scenes, streak_current, streak_longest, streak_last_date";
-  const [pluginsRes, profilesFirst, rankingsRes, friendsRes, followsRes, notesRes, guidesRes, clipsRes, gasRes, chainsRes] =
+  const [pluginsRes, profilesRes, rankingsRes, friendsRes, followsRes, notesRes, guidesRes, clipsRes, gasRes, chainsRes] =
     await Promise.all([
       supabase.from("plugins").select("id, name, maker, category, price_type, daw, image, summary, url"),
-      supabase.from("profiles").select(profileColumns),
+      loadProfiles(),
       supabase.from("rankings").select("user_id, plugin_id, category, elo, position, ranked_at, comparisons"),
       supabase.from("friendships").select("user_id, friend_id"),
       supabase.from("follows").select("user_id, plugin_id"),
@@ -83,8 +114,6 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       supabase.from("gas").select("post_kind, post_id, author_id, voter_id, created_at"),
       supabase.from("plugin_chains").select("user_id, slot, title, plugin_ids"),
     ]);
-  let profilesRes = profilesFirst.error ? await supabase.from("profiles").select(profileRich) : profilesFirst;
-  if (profilesRes.error) profilesRes = await supabase.from("profiles").select(profileFallback);
 
   if (pluginsRes.error || profilesRes.error) return null;
 
@@ -101,7 +130,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
   }));
 
   const users = new Map<string, User>();
-  for (const row of (profilesRes.data ?? []) as ProfileRow[]) {
+  for (const row of (profilesRes.data ?? []) as unknown as ProfileRow[]) {
     users.set(row.id, {
       id: row.id,
       name: usableName(row.username) || row.name,
@@ -118,6 +147,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       bio: row.bio ?? "",
       link: row.link ?? "",
       avatarUrl: row.avatar_url ?? undefined,
+      solanaAddress: isSolanaAddress(row.solana_address) ? row.solana_address?.trim() : undefined,
     });
   }
 
@@ -336,6 +366,15 @@ export async function saveDisplayName(userId: string, name: string, email: strin
     data: { username: clean, preferred_username: clean, name: clean },
   });
   return null;
+}
+
+export async function saveSolanaAddress(userId: string, address: string): Promise<void> {
+  if (!isAccountId(userId) || !isSolanaAddress(address)) return;
+  const updated = await supabase.from("profiles").update({ solana_address: address }).eq("id", userId).select("id");
+  if (updated.error || (updated.data?.length ?? 0) === 0) return;
+  const { data } = await supabase.auth.getSession();
+  if (data.session?.user.user_metadata?.solana_address === address) return;
+  await supabase.auth.updateUser({ data: { solana_address: address } });
 }
 
 export async function savePlugin(plugin: Plugin, userId: string): Promise<void> {

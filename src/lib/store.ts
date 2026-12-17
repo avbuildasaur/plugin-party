@@ -12,6 +12,7 @@ import {
   savePluginChains,
   saveProfileDetails,
   saveDisplayName,
+  saveSolanaAddress,
   saveBehindTheScenes,
   saveCategory,
   saveClipRow,
@@ -44,7 +45,7 @@ interface PartyState {
   priceFilter: PriceFilter;
   switchUser: (id: string) => void;
   adoptAccount: (profile: { id: string; name: string; email: string }) => void;
-  refreshFromServer: (profile: { id: string; name: string; email: string } | null) => Promise<void>;
+  refreshFromServer: (profile: { id: string; name: string; email: string; solanaAddress?: string } | null) => Promise<void>;
   setActiveCategory: (category: Category) => void;
   setPriceFilter: (filter: PriceFilter) => void;
   addPlugin: (input: NewPluginInput) => string;
@@ -140,6 +141,7 @@ export const useParty = create<PartyState>()(
         const dev = typeof localStorage === "undefined" ? null : localStorage.getItem("plugin-party-dev-user");
         if (profile && isAccountId(profile.id)) {
           await upsertProfile(profile);
+          if (profile.solanaAddress) await saveSolanaAddress(profile.id, profile.solanaAddress);
           await ensureCatalog(profile.id);
         }
         const snap = await fetchParty();
@@ -183,6 +185,12 @@ export const useParty = create<PartyState>()(
         if (signedInId && signedInName) {
           users = users.map((person) =>
             person.id === signedInId && (!person.name || person.name === "You") ? { ...person, name: signedInName } : person,
+          );
+        }
+        if (signedInId && profile?.solanaAddress) {
+          const address = profile.solanaAddress;
+          users = users.map((person) =>
+            person.id === signedInId ? { ...person, solanaAddress: person.solanaAddress || address } : person,
           );
         }
         const plugins = new Map(snap.plugins.map((plugin) => [plugin.id, plugin]));

@@ -1,16 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
   <defs>
     <linearGradient id="g" x1="0" y1="40" x2="80" y2="40" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#7eb6e8"/>
-      <stop offset="1" stop-color="#6a4c8a"/>
+      <stop stop-color="#8ec4f2"/>
+      <stop offset="1" stop-color="#5c3d82"/>
     </linearGradient>
-    <filter id="b" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="8"/>
-    </filter>
   </defs>
   <rect width="80" height="80" fill="url(#g)"/>
-  <g filter="url(#b)">
-    <ellipse cx="22" cy="48" rx="20" ry="24" fill="#e7f4ff" fill-opacity=".75"/>
-    <ellipse cx="60" cy="28" rx="18" ry="20" fill="#3a2458" fill-opacity=".68"/>
-  </g>
+  <path fill="#f3f9ff" d="M8 28c6-14 22-20 34-14 10 5 14 8 16 16 2 9-4 14-8 20-6 8-6 16-14 18-10 3-22-2-26-12-4-10-6-16-2-28z"/>
+  <path fill="#2c1848" d="M48 18c10 2 20 12 20 22 0 8-6 12-12 16-8 5-10 12-18 12-6 0-10-8-8-14 2-8 8-10 12-18 3-6 4-16 6-18z"/>
 </svg>

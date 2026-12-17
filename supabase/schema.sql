@@ -309,6 +309,9 @@ select 'ranking', user_id::text || ':' || plugin_id, user_id, plugin_id, ranked_
 
 grant select on public.feed_events to anon, authenticated;
 
+grant select on table public.profiles to anon, authenticated;
+grant insert, update on table public.profiles to authenticated;
+
 insert into storage.buckets (id, name, public)
 values ('clips', 'clips', true)
 on conflict (id) do nothing;

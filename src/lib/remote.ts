@@ -308,23 +308,30 @@ export async function upsertProfile(profile: { id: string; name: string; email: 
   );
 }
 
+async function writeProfileName(userId: string, clean: string, email: string, includeUsername: boolean): Promise<string | null> {
+  const patch = includeUsername ? { name: clean, username: clean, email } : { name: clean, email };
+  const updated = await supabase.from("profiles").update(patch).eq("id", userId).select("id");
+  if (!updated.error && (updated.data?.length ?? 0) > 0) return null;
+  if (updated.error && includeUsername && /username/i.test(updated.error.message) && /column|schema cache/i.test(updated.error.message)) {
+    return writeProfileName(userId, clean, email, false);
+  }
+  if (updated.error && !/permission denied/i.test(updated.error.message)) return updated.error.message;
+
+  const inserted = await supabase.from("profiles").insert({ id: userId, name: clean, email, ...(includeUsername ? { username: clean } : {}) }).select("id");
+  if (!inserted.error && (inserted.data?.length ?? 0) > 0) return null;
+  if (inserted.error && includeUsername && /username/i.test(inserted.error.message) && /column|schema cache/i.test(inserted.error.message)) {
+    return writeProfileName(userId, clean, email, false);
+  }
+  return inserted.error?.message ?? updated.error?.message ?? "Couldn't save your username.";
+}
+
 export async function saveDisplayName(userId: string, name: string, email: string): Promise<string | null> {
   const clean = usableName(name);
   if (!isAccountId(userId) || !clean) return "Pick a username.";
-  const withUsername = await supabase.from("profiles").upsert(
-    { id: userId, name: clean, username: clean, email },
-    { onConflict: "id" },
-  );
-  const missingColumn = withUsername.error && /username/i.test(withUsername.error.message) && /column|schema cache/i.test(withUsername.error.message);
-  if (missingColumn) {
-    const fallback = await supabase.from("profiles").upsert(
-      { id: userId, name: clean, email },
-      { onConflict: "id" },
-    );
-    if (fallback.error) return fallback.error.message;
-  } else if (withUsername.error) {
-    return withUsername.error.message;
-  }
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData.session) return "Sign in again, then save your username.";
+  const writeError = await writeProfileName(userId, clean, email, true);
+  if (writeError) return writeError;
   await supabase.auth.updateUser({
     data: { username: clean, preferred_username: clean, name: clean },
   });

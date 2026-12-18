@@ -103,7 +103,7 @@ function FeedPage() {
   const notes = useParty((state) => state.pluginNotes ?? []);
   const guides = useParty((state) => state.pluginGuides ?? []);
   const clips = useParty((state) => state.pluginClips ?? []);
-  const { user: account, loading } = useSupabaseAuth();
+  const { user: account, loading, devUser } = useSupabaseAuth();
   const votes = useParty((state) => state.votes ?? []);
   const rankingItems = friendFeed(feed, user);
   const [sounds, setSounds] = useState<SoundRow[]>([]);
@@ -125,8 +125,8 @@ function FeedPage() {
 
   const friendIds = new Set(user.friends);
   const followed = new Set(user.followedPlugins ?? []);
-  const guest = !account;
-  const topIds = guest
+  const publicFeed = !account || Boolean(devUser);
+  const topIds = publicFeed
     ? new Set(
         leaderboard(
           users,
@@ -234,17 +234,17 @@ function FeedPage() {
   return (
     <Shell>
       <div className="mx-auto max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{guest ? "Top contributors" : "Friends"}</p>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{publicFeed ? "Top contributors" : "Friends"}</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">Feed</h1>
         <p className="mt-2 text-sm text-muted">
-          {guest
+          {publicFeed
             ? "Latest rankings, notes, guides, clips, and sounds from the people at the top of the board."
             : "Rankings, notes, guides, and clips from friends, plus sounds on plugins you follow."}
         </p>
 
         {shown.length === 0 ? (
           <p className="mt-8 text-sm text-muted">
-            {guest
+            {publicFeed
               ? "Nothing from the top contributors yet."
               : "Nothing yet. Rank a plugin, follow one, or have a friend post a note, guide, or clip."}
           </p>

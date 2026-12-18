@@ -145,21 +145,23 @@ export const useParty = create<PartyState>()(
           await ensureCatalog(profile.id);
         }
         const snap = await fetchParty();
+        const pluginsFrom = (rows: Plugin[]) => {
+          const plugins = new Map(rows.map((plugin) => [plugin.id, plugin]));
+          for (const plugin of CATALOG) if (!plugins.has(plugin.id)) plugins.set(plugin.id, plugin);
+          return [...plugins.values()];
+        };
         if (dev === "ankit" || dev === "alexis") {
+          const extras = seedUsers.filter((person) => !snap?.users.some((user) => user.id === person.id));
           set({
-            plugins: (() => {
-              const plugins = new Map((snap?.plugins ?? []).map((plugin) => [plugin.id, plugin]));
-              for (const plugin of CATALOG) if (!plugins.has(plugin.id)) plugins.set(plugin.id, plugin);
-              return [...plugins.values()];
-            })(),
-            users: seedUsers,
+            plugins: pluginsFrom(snap?.plugins ?? []),
+            users: [...(snap?.users ?? []), ...extras],
             currentUserId: dev,
-            feed: [],
-            pluginNotes: [],
-            pluginGuides: [],
-            pluginClips: [],
-            votes: [],
-            chains: [],
+            feed: snap?.feed ?? [],
+            pluginNotes: snap?.notes ?? [],
+            pluginGuides: snap?.guides ?? [],
+            pluginClips: snap?.clips ?? [],
+            votes: snap?.votes ?? [],
+            chains: snap?.chains ?? [],
           });
           return;
         }

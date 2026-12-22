@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import { commitInsertion, touchStreak } from "./ranking";
 import { rankingVoteId } from "./social";
 import { CATALOG } from "./catalog";
+import { resolvePluginImage } from "./plugin-images";
 import { seedFeed, seedUsers } from "./seed";
 import { blankRankings, type Category, type Daw, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type PriceFilter, type PriceType, type User, type Vote } from "./types";
 import {
@@ -27,6 +28,13 @@ import {
   ensureCatalog,
   fetchParty,
 } from "./remote";
+
+function withStorageImages(plugins: Plugin[]): Plugin[] {
+  return plugins.map((plugin) => ({
+    ...plugin,
+    image: resolvePluginImage(plugin.id, plugin.image),
+  }));
+}
 
 export interface NewPluginInput {
   name: string;
@@ -100,7 +108,7 @@ export const useParty = create<PartyState>()(
   persist(
     (set, get) => ({
       users: seedUsers,
-      plugins: CATALOG,
+      plugins: withStorageImages(CATALOG),
       feed: seedFeed,
       currentUserId: "ankit",
       activeCategory: "utility",
@@ -148,7 +156,7 @@ export const useParty = create<PartyState>()(
         const pluginsFrom = (rows: Plugin[]) => {
           const plugins = new Map(rows.map((plugin) => [plugin.id, plugin]));
           for (const plugin of CATALOG) if (!plugins.has(plugin.id)) plugins.set(plugin.id, plugin);
-          return [...plugins.values()];
+          return withStorageImages([...plugins.values()]);
         };
         if (dev === "ankit" || dev === "alexis") {
           const extras = seedUsers.filter((person) => !snap?.users.some((user) => user.id === person.id));
@@ -201,7 +209,7 @@ export const useParty = create<PartyState>()(
         }
         const preferred = signedInId ?? get().currentUserId;
         set({
-          plugins: [...plugins.values()],
+          plugins: withStorageImages([...plugins.values()]),
           users,
           feed: snap.feed,
           pluginNotes: snap.notes,

@@ -1,3 +1,4 @@
+import { pluginImageUrl } from "./plugin-images";
 import type { Category, Daw, FeedItem, Plugin, PriceType, User } from "./types";
 import { blankRankings } from "./types";
 
@@ -18,7 +19,7 @@ function plugin(
     category,
     priceType,
     daw,
-    image: `/plugins/${id}.${ext}`,
+    image: pluginImageUrl(id, ext),
     summary: lines.join("\n"),
     url: PLUGIN_URLS[id],
   };

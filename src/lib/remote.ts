@@ -1,4 +1,5 @@
 import { CATALOG } from "./catalog";
+import { resolvePluginImage } from "./plugin-images";
 import { usableName } from "./account-name";
 import { isSolanaAddress } from "./solana";
 import { supabase } from "./supabase";
@@ -125,7 +126,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
     category: row.category,
     priceType: row.price_type,
     daw: row.daw,
-    image: row.image ?? undefined,
+    image: resolvePluginImage(row.id, row.image),
     summary: row.summary ?? undefined,
     url: row.url ?? undefined,
   }));

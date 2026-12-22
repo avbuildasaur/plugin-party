@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { Avatar, GhostButton, MakerLink, PluginArt, PluginBlurb, PluginMeta, PrimaryButton, ScoreMeter } from "@/components/ui";
 import { explainRanking } from "@/lib/ranking";
@@ -14,6 +14,7 @@ export const Route = createFileRoute("/plugin/$pluginId")({
 
 function PluginPage() {
   const { pluginId } = Route.useParams();
+  const highlight = useRouterState({ select: (state) => state.location.hash }).replace(/^#/, "");
   const navigate = useNavigate();
   const plugins = useParty((state) => state.plugins);
   const users = useParty((state) => state.users);
@@ -89,7 +90,7 @@ function PluginPage() {
               </PrimaryButton>
             </div>
           </div>
-          {standing ? (
+          {standing && (user.rankings[plugin.category]?.length ?? 0) >= 4 && standing.rank <= 3 ? (
             <>
               <div className="mt-4">
                 <ScoreMeter elo={standing.elo} />
@@ -98,6 +99,10 @@ function PluginPage() {
                 {explainRanking(standing.ranking, (id) => names.get(id) ?? "a plugin")}
               </p>
             </>
+          ) : standing ? (
+            <p className="mt-3 text-sm text-muted">
+              {explainRanking(standing.ranking, (id) => names.get(id) ?? "a plugin")}
+            </p>
           ) : (
             <p className="mt-3 text-sm text-muted">You haven't placed this one yet.</p>
           )}
@@ -111,13 +116,14 @@ function PluginPage() {
           </p>
         )}
 
+        {count >= 5 ? (
         <section className="mt-3 border-2 border-line bg-surface p-5">
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Community average</p>
           <p className="mt-1 font-display text-4xl font-bold tabular-nums text-tan">
             {average == null ? "—" : formatElo(average)}
           </p>
           <p className="text-sm text-muted">
-            {count === 0 ? "Nobody has ranked it." : `Across ${count} ${count === 1 ? "producer" : "producers"}.`}
+            {`Across ${count} producers.`}
           </p>
           {average != null && (
             <div className="mt-3">
@@ -125,8 +131,9 @@ function PluginPage() {
             </div>
           )}
         </section>
+        ) : null}
 
-        <PluginSounds pluginId={plugin.id} pluginName={plugin.name} category={plugin.category} />
+        <PluginSounds pluginId={plugin.id} pluginName={plugin.name} category={plugin.category} highlight={highlight} />
 
         {account ? (
         <section className="mt-6">
@@ -138,7 +145,7 @@ function PluginPage() {
               return (
                 <li key={friend.id} className="border-2 border-line bg-surface px-4 py-3">
                   <div className="flex items-center gap-3">
-                    <Avatar name={friend.name} />
+                    <Avatar name={friend.name} src={friend.avatarUrl} seed={friend.id} />
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">{friend.name}</p>
                       <p className="text-sm text-muted">{formatMatch(score)} between {user.name} and {friend.name}</p>

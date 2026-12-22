@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { gasPointsForKind } from "@/lib/social";
 import { useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import type { PostKind } from "@/lib/types";
@@ -43,7 +44,8 @@ export function UpvoteButton({
   const author = partyUserId(authorId);
   const stored = votes.filter((vote) => vote.postId === postId);
   const hasSelf = stored.some((vote) => vote.voterId === author);
-  const count = stored.length + (hasSelf ? 0 : 1);
+  const weight = gasPointsForKind(kind);
+  const count = stored.reduce((sum, vote) => sum + gasPointsForKind(vote.kind), 0) + (hasSelf ? 0 : weight);
   const mine = stored.some((vote) => vote.voterId === me);
   const own = Boolean(account) && me === author;
   const [pop, setPop] = useState(0);

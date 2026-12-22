@@ -38,7 +38,7 @@ Plugin pages collect what people know about a tool:
 - **Clips** — a short example of the plugin in use.
 - **Sounds** — audio tagged to one or more plugins.
 
-Anyone signed in can gas up someone else’s contribution. Each gas is one point. A post starts at 1, because posting it counts as gassing up your own. Ranking a plugin also counts as 1 point. The Ranks page lists the top 20 producers by points received, with week, month, and all-time views.
+Anyone signed in can gas up someone else's contribution. Notes, clips, and sounds are worth 1 point; guides are worth 3. A post starts with that base score, because posting it counts as gassing up your own. Ranking a plugin also counts as 1 point. The Top Contributors page lists the top 20 producers by points received, with week, month, and all-time views.
 
 You can stay behind the scenes. That keeps gas points off your profile and leaves you off the contributor and streak boards. You can still rank, post, and gas up other people.
 
@@ -84,7 +84,7 @@ npm run dev
 
 Open the URL Vite prints (usually `http://localhost:8080`).
 
-You’ll need a Supabase project configured for auth and the sounds bucket if you want uploads. Catalog plugin art is served from Supabase Storage (public URLs in seed data), not from `public/`. To re-upload images, see `scripts/migrate-plugin-images.mjs`. Dev sign-in options are available for quick testing.
+You’ll need a Supabase project configured for auth and the sounds bucket if you want uploads. Catalog plugin art is served from Supabase Storage (public URLs on catalog rows and `plugins.image`), not from `public/`. Legacy `/plugins/*.jpg` values are rewritten to those Storage URLs at read time. To re-upload images, see `scripts/migrate-plugin-images.mjs`. Dev sign-in options are available for quick testing.
 
 ## Where we’re headed
 

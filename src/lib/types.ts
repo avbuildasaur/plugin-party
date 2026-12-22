@@ -6,6 +6,7 @@ export const CATEGORIES = [
   "saturation",
   "limiter",
   "utility",
+  "other",
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number];
@@ -59,6 +60,18 @@ export interface User {
   followedPlugins?: string[];
   /** Hide gas points and omit from contributor and streak boards. */
   behindTheScenes?: boolean;
+  bio?: string;
+  link?: string;
+  avatarUrl?: string;
+  /** Solana address for producers who signed in with a Solana wallet. */
+  solanaAddress?: string;
+}
+
+export interface PluginChain {
+  userId: string;
+  slot: number;
+  title: string;
+  pluginIds: string[];
 }
 
 export interface PluginNote {
@@ -84,6 +97,7 @@ export interface PluginClipPost {
   userId: string;
   title: string;
   createdAt: number;
+  storagePath?: string;
 }
 
 export type PostKind = "note" | "guide" | "clip" | "sound" | "ranking";
@@ -113,6 +127,7 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   saturation: "Saturation",
   limiter: "Limiter",
   utility: "Utility",
+  other: "Other",
 };
 
 export const PRICE_LABEL: Record<PriceType, string> = {
@@ -139,6 +154,7 @@ export function blankRankings(): Record<Category, RankEntry[]> {
     saturation: [],
     limiter: [],
     utility: [],
+    other: [],
   };
 }
 

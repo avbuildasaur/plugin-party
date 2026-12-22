@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { resolveEthereumWallet, resolveSolanaWallet, withTimeout } from './wallet-providers';
+import { saveSolanaAddress } from './remote';
+import { isSolanaAddress } from './solana';
 
 const DEV_USERS = {
   ankit: { id: 'dev-ankit', email: 'ankit@plugin.party', name: 'Ankit' },
@@ -16,26 +19,45 @@ export function useSupabaseAuth() {
   const [devUser, setDevUserState] = useState<DevUserKey | null>(null);
 
   useEffect(() => {
-    const stored = localStorage.getItem('plugin-party-dev-user') as DevUserKey | null;
-    if (stored && DEV_USERS[stored]) {
-      setDevUserState(stored);
+    let cancelled = false;
+
+    const applySession = (nextSession: Session | null) => {
+      if (nextSession?.user) {
+        localStorage.removeItem("plugin-party-dev-user");
+        setDevUserState(null);
+        setSession(nextSession);
+        setUser(nextSession.user);
+        setLoading(false);
+        return;
+      }
+
+      const stored = localStorage.getItem("plugin-party-dev-user") as DevUserKey | null;
+      if (stored && DEV_USERS[stored]) {
+        setDevUserState(stored);
+        setSession(null);
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+
+      setDevUserState(null);
+      setSession(null);
+      setUser(null);
       setLoading(false);
-      return;
-    }
+    };
 
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setUser(data.session?.user ?? null);
-      setLoading(false);
+      if (!cancelled) applySession(data.session);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setUser(nextSession?.user ?? null);
-      setLoading(false);
+      if (!cancelled) applySession(nextSession);
     });
 
-    return () => listener.subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   const effectiveUser = devUser
@@ -80,35 +102,80 @@ export async function signInWithDiscord() {
 }
 
 const WEB3_STATEMENT = 'Sign in to Plugin Party. I accept the terms of service.';
+const WALLET_TIMEOUT_MS = 45_000;
+
+function clearDevUserStorage() {
+  localStorage.removeItem('plugin-party-dev-user');
+}
+
+function asError(error: unknown, fallback: string): Error {
+  if (error instanceof Error) return error;
+  if (error && typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
+    return new Error((error as { message: string }).message);
+  }
+  return new Error(fallback);
+}
 
 export async function signInWithEthereum() {
-  if (typeof window === 'undefined' || !(window as any).ethereum) {
-    return { error: new Error('No Ethereum wallet detected. Install MetaMask or another wallet.') };
+  clearDevUserStorage();
+  const { wallet, warning } = resolveEthereumWallet();
+  if (!wallet) {
+    return { error: new Error('No Ethereum wallet detected. Install MetaMask or another EVM wallet.') };
   }
-  const { error } = await supabase.auth.signInWithWeb3({
-    chain: 'ethereum',
-    statement: WEB3_STATEMENT,
-  });
-  return { error };
+
+  try {
+    await withTimeout(
+      wallet.request({ method: 'eth_requestAccounts' }),
+      WALLET_TIMEOUT_MS,
+      'Ethereum wallet did not respond. Open MetaMask, unlock it, and try again.',
+    );
+
+    const { error } = await withTimeout(
+      supabase.auth.signInWithWeb3({
+        chain: 'ethereum',
+        statement: WEB3_STATEMENT,
+        wallet: wallet as never,
+      }),
+      WALLET_TIMEOUT_MS,
+      warning ?? 'Ethereum sign-in timed out waiting for a signature. Approve the request in your wallet, or try MetaMask.',
+    );
+    return { error };
+  } catch (error) {
+    return { error: asError(error, warning ?? 'Ethereum sign-in failed.') };
+  }
 }
 
 export async function signInWithSolana() {
-  if (typeof window === 'undefined' || !(window as any).solana) {
-    return { error: new Error('No Solana wallet detected. Install Phantom or another wallet.') };
+  clearDevUserStorage();
+  const wallet = resolveSolanaWallet();
+  if (!wallet) {
+    return { error: new Error('No Solana wallet detected. Install Phantom or another Solana wallet.') };
   }
-  const solana = (window as any).solana;
-  if (!solana.isConnected && solana.connect) {
-    try {
-      await solana.connect();
-    } catch {
-      return { error: new Error('Wallet connection was rejected.') };
+
+  try {
+    if (!wallet.isConnected && typeof wallet.connect === 'function') {
+      await withTimeout(
+        Promise.resolve(wallet.connect()),
+        WALLET_TIMEOUT_MS,
+        'Phantom did not finish connecting. Approve the connection and try again.',
+      );
     }
+
+    const { data, error } = await withTimeout(
+      supabase.auth.signInWithWeb3({
+        chain: 'solana',
+        statement: WEB3_STATEMENT,
+        wallet: wallet as never,
+      }),
+      WALLET_TIMEOUT_MS,
+      'Solana sign-in timed out waiting for a signature. Approve the request in Phantom and try again.',
+    );
+    const address = wallet.publicKey?.toBase58?.() ?? wallet.publicKey?.toString?.() ?? '';
+    if (!error && data.user && isSolanaAddress(address)) await saveSolanaAddress(data.user.id, address);
+    return { error };
+  } catch (error) {
+    return { error: asError(error, 'Solana sign-in failed.') };
   }
-  const { error } = await supabase.auth.signInWithWeb3({
-    chain: 'solana',
-    statement: WEB3_STATEMENT,
-  });
-  return { error };
 }
 
 export async function signOut() {

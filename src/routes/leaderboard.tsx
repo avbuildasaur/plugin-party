@@ -26,7 +26,11 @@ function LeaderboardPage() {
   const clips = useParty((state) => state.pluginClips ?? []);
   const currentUserId = useParty((state) => state.currentUserId);
   const [period, setPeriod] = useState<Period>("all");
-  const posts = [...notes, ...guides, ...clips];
+  const posts = [
+    ...notes.map((post) => ({ ...post, kind: "note" as const })),
+    ...guides.map((post) => ({ ...post, kind: "guide" as const })),
+    ...clips.map((post) => ({ ...post, kind: "clip" as const })),
+  ];
   const rows = leaderboard(users, votes, posts, { period, now: Date.now() });
 
   return (
@@ -63,7 +67,7 @@ function LeaderboardPage() {
                   )}
                 >
                   <span className="w-8 font-display text-lg font-bold tabular-nums text-tan">{index + 1}</span>
-                  <Avatar name={row.user.name} />
+                  <Avatar name={row.user.name} src={row.user.avatarUrl} seed={row.user.id} />
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">
                       {row.user.name}
@@ -71,9 +75,10 @@ function LeaderboardPage() {
                     </p>
                     <p className="text-sm text-muted">{row.user.email}</p>
                   </div>
-                  <p className="text-right">
-                    <span className="block font-display text-2xl font-bold tabular-nums">{row.count}</span>
-                    <span className="text-xs text-muted">{row.count === 1 ? "point" : "points"}</span>
+                  <p className="flex w-12 flex-col items-center">
+                    <span className="text-lg leading-none" aria-hidden="true">🔥</span>
+                    <span className="mt-1 font-display text-2xl font-bold tabular-nums">{row.count}</span>
+                    <span className="sr-only">{row.count === 1 ? "1 fire" : `${row.count} fires`}</span>
                   </p>
                 </Link>
               </li>

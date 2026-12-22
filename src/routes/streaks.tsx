@@ -98,7 +98,7 @@ function StreaksPage() {
                   className="flex items-center gap-3 border-2 border-line bg-surface px-4 py-3 hover:border-indigo"
                 >
                   <span className="w-8 font-display text-lg font-bold tabular-nums text-tan">{index + 1}</span>
-                  <Avatar name={person.name} hot={person.streak.current > 0 && person.streak.current === person.streak.longest} />
+                  <Avatar name={person.name} src={person.avatarUrl} seed={person.id} hot={person.streak.current > 0 && person.streak.current === person.streak.longest} />
                   <p className="min-w-0 flex-1 font-semibold">
                     {person.name}
                     {person.id === user.id ? <span className="ml-2 text-xs font-bold text-violet">You</span> : null}

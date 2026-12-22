@@ -1,7 +1,9 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { twMerge } from "tailwind-merge";
 import type { Category, Daw, Plugin, PriceType } from "@/lib/types";
 import { CATEGORY_LABEL, DAW_LABEL, pluginLines, PRICE_LABEL } from "@/lib/types";
 import { formatFireScore } from "@/lib/ranking";
+import { resolvePluginImage } from "@/lib/plugin-images";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { cleanUrl } from "@/lib/makers";
 
@@ -16,7 +18,6 @@ function useAssetSrc(path?: string): string | undefined {
       setSrc(undefined);
       return;
     }
-    // Absolute storage / CDN URLs skip the preview path rewrite.
     if (/^https?:\/\//i.test(path)) {
       setSrc(path);
       return;
@@ -68,7 +69,7 @@ export function PluginArt({
   rank?: number | null;
   className?: string;
 }) {
-  const src = useAssetSrc(plugin.image);
+  const src = useAssetSrc(resolvePluginImage(plugin.id, plugin.image));
   return (
     <div className={cn("relative shrink-0 overflow-hidden border-2 border-line bg-[#0c1018]", className)}>
       {src ? (
@@ -100,15 +101,42 @@ export function PluginBlurb({ plugin, className }: { plugin: Plugin; className?:
   );
 }
 
-export function Avatar({ name, hot = false }: { name: string; hot?: boolean }) {
+const BLOBS = ["/avatars/blob-1.svg", "/avatars/blob-2.svg", "/avatars/blob-3.svg", "/avatars/blob-4.svg", "/avatars/blob-5.svg"] as const;
+
+function blobFor(seed: string): string {
+  let hash = 2166136261;
+  const text = seed.trim() || "?";
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return BLOBS[(hash >>> 0) % BLOBS.length];
+}
+
+export function Avatar({
+  name,
+  src,
+  seed,
+  hot = false,
+  className,
+}: {
+  name: string;
+  src?: string;
+  seed?: string;
+  hot?: boolean;
+  className?: string;
+}) {
+  const photo = src?.trim();
+  const image = useAssetSrc(photo || blobFor(seed || name));
   return (
     <span
-      className={cn(
-        "grid h-10 w-10 shrink-0 place-items-center border-2 text-sm font-bold",
-        hot ? "border-violet bg-violet text-hot-ink" : "border-indigo bg-indigo/25 text-violet",
+      className={twMerge(
+        "block h-10 w-10 shrink-0 overflow-hidden border-2",
+        hot ? "border-violet" : "border-line",
+        className,
       )}
     >
-      {name.slice(0, 1)}
+      {image ? <img src={image} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : null}
     </span>
   );
 }

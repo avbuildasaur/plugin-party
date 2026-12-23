@@ -56,6 +56,10 @@ function LeaderboardPage() {
         <ol className="mt-6 flex flex-col gap-2">
           {rows.map((row, index) => {
             const mine = Boolean(account) && row.user.id === currentUserId;
+            const base = row.user.name?.trim() || "Someone";
+            const shared =
+              users.filter((person) => (person.name?.trim() || "").toLowerCase() === base.toLowerCase()).length > 1;
+            const name = shared ? `${base} · ${row.user.id.slice(0, 4)}` : base;
             return (
               <li key={row.user.id}>
                 <Link
@@ -70,7 +74,7 @@ function LeaderboardPage() {
                   <Avatar name={row.user.name} src={row.user.avatarUrl} seed={row.user.id} />
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">
-                      {row.user.name}
+                      {name}
                       {mine ? <span className="ml-2 text-xs font-bold text-violet">You</span> : null}
                     </p>
                     <p className="text-sm text-muted">{row.user.email}</p>

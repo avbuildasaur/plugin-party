@@ -1,5 +1,7 @@
 # Plugin Party
 
+![Plugin Party](github/social-preview.jpg)
+
 **Live:** [https://pluginparty.grok.me/](https://pluginparty.grok.me/)
 
 **Discover plugins through your producer network.**
@@ -15,7 +17,7 @@ The main loop is discovery: browse the catalog, follow plugins, read notes and g
 3. **Contribute** — Leave a note, write a short guide, upload a clip, or share a sound tagged to the plugins you used.
 4. **Gas it up** — Flame the notes, guides, clips, and sounds that were useful. You can’t gas up your own.
 5. **Contribute and keep a streak** — Rank a plugin, leave a note, or post a clip. Contributions and streaks make useful participation visible and worth repeating.
-6. **Watch the feed** — Rankings, friend posts, and sounds that tag plugins you follow.
+6. **Watch the feed** — A public stream of rankings, notes, guides, clips, and sounds. Same list signed in or not.
 
 ## What you can do right now
 
@@ -27,7 +29,7 @@ The main loop is discovery: browse the catalog, follow plugins, read notes and g
 - Gas up useful contributions. The flame count is public.
 - Rank plugins with pairwise comparisons and keep a personal board.
 - See top contributors for the week, month, or all time.
-- Check the feed for rankings, notes, guides, clips, and friend uploads.
+- Check the feed for rankings, notes, guides, clips, and sounds from every producer.
 
 ## Gassing-up contributions
 
@@ -90,10 +92,13 @@ You’ll need a Supabase project configured for auth and the sounds bucket if yo
 
 Plugin Party started as a ranking tool. The live app is a place where producers find tools through the people and the music they already trust.
 
-In place now: a 96-plugin catalog, guest browse and feed, Discord / email / wallet sign-in, a first step after a new sign-in (pick 3 plugins, leave a note), notes, guides, clips, and sounds, gas points, personal rankings, streaks, and a Top Contributors board. Sign-in writes to the real account. There is no local test login.
+In place now: a 96-plugin catalog, a public feed, Discord / email / wallet sign-in, a first step after a new sign-in (pick the plugins you already use, leave a note), notes, guides, clips, and sounds, gas points, personal rankings, streaks, and a Top Contributors board. Sign-in writes to the real account. There is no local test login.
+
+The feed is public while the pilot is small. Guests and signed-in producers see the same rankings, notes, guides, clips, and sounds. Two people with the same username stay two accounts; the feed tells them apart by id, not by name. When there are enough producers, switch the signed-in feed back to friends only and leave the public stream for guests.
 
 Next:
 
+- Friends-only feed once the network is big enough to fill it.
 - Richer curator signals from friends and match scores.
 - Better shared listening around sounds and clips.
 - More ways to surface useful notes and guides without burying the personal board.

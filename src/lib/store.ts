@@ -55,7 +55,7 @@ interface PartyState {
     comparisons: { opponentId: string; won: boolean }[],
   ) => void;
   placeOnBoard: (pluginIds: string[]) => { placed: string[]; pending: string[] };
-  addFriend: (email: string) => { ok: true } | { ok: false; error: string };
+  addFriend: (id: string) => { ok: true } | { ok: false; error: string };
   removeFriend: (friendId: string) => void;
   toggleFollowPlugin: (pluginId: string) => void;
   pluginNotes: PluginNote[];
@@ -300,12 +300,9 @@ export const useParty = create<PartyState>()(
         }
         return { placed, pending };
       },
-      addFriend: (query) => {
+      addFriend: (id: string) => {
         const state = get();
-        const needle = query.trim().toLowerCase();
-        const target = state.users.find(
-          (user) => user.id === query || user.email.toLowerCase() === needle || user.name.toLowerCase() === needle,
-        );
+        const target = state.users.find((user) => user.id === id);
         if (!target) return { ok: false, error: "No Plugin Party account matches that." };
         if (target.id === state.currentUserId) return { ok: false, error: "That's you." };
         const me = state.users.find((user) => user.id === state.currentUserId);

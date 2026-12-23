@@ -92,7 +92,12 @@ function FriendsPage() {
               return (
                 <li key={person.id} className="flex items-center gap-3 border-2 border-line bg-bg px-3 py-2">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{person.name}</p>
+                    <p className="truncate font-semibold">
+                      {person.name}
+                      {results.filter((item) => item.name.trim().toLowerCase() === person.name.trim().toLowerCase()).length > 1
+                        ? ` · ${person.id.slice(0, 4)}`
+                        : ""}
+                    </p>
                   </div>
                   <PrimaryButton type="button" className="h-10 shrink-0 px-3" disabled={already} onClick={() => add(person.id)}>
                     {already ? "Friends" : "Add"}

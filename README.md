@@ -84,11 +84,13 @@ npm run dev
 
 Open the URL Vite prints (usually `http://localhost:8080`).
 
-You’ll need a Supabase project configured for auth and the sounds bucket if you want uploads. Dev sign-in options are available for quick testing.
+You’ll need a Supabase project configured for auth and the sounds bucket if you want uploads. Sign in with Discord, a magic link, or a wallet so activity lands on the real account.
 
 ## Where we’re headed
 
-Plugin Party started as a ranking tool. It’s becoming a place where producers find tools through the people and the music they already trust.
+Plugin Party started as a ranking tool. The live app is a place where producers find tools through the people and the music they already trust.
+
+In place now: a 96-plugin catalog, guest browse and feed, Discord / email / wallet sign-in, a first step after a new sign-in (pick 3 plugins, leave a note), notes, guides, clips, and sounds, gas points, personal rankings, streaks, and a Top Contributors board. Sign-in writes to the real account. There is no local test login.
 
 Next:
 

@@ -5,44 +5,18 @@ import { resolveEthereumWallet, resolveSolanaWallet, withTimeout } from './walle
 import { saveSolanaAddress } from './remote';
 import { isSolanaAddress } from './solana';
 
-const DEV_USERS = {
-  ankit: { id: 'dev-ankit', email: 'ankit@plugin.party', name: 'Ankit' },
-  alexis: { id: 'dev-alexis', email: 'alexis@plugin.party', name: 'Alexis' },
-} as const;
-
-type DevUserKey = keyof typeof DEV_USERS;
-
 export function useSupabaseAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [devUser, setDevUserState] = useState<DevUserKey | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
     const applySession = (nextSession: Session | null) => {
-      if (nextSession?.user) {
-        localStorage.removeItem("plugin-party-dev-user");
-        setDevUserState(null);
-        setSession(nextSession);
-        setUser(nextSession.user);
-        setLoading(false);
-        return;
-      }
-
-      const stored = localStorage.getItem("plugin-party-dev-user") as DevUserKey | null;
-      if (stored && DEV_USERS[stored]) {
-        setDevUserState(stored);
-        setSession(null);
-        setUser(null);
-        setLoading(false);
-        return;
-      }
-
-      setDevUserState(null);
-      setSession(null);
-      setUser(null);
+      localStorage.removeItem('plugin-party-dev-user');
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
       setLoading(false);
     };
 
@@ -60,24 +34,7 @@ export function useSupabaseAuth() {
     };
   }, []);
 
-  const effectiveUser = devUser
-    ? ({
-        id: DEV_USERS[devUser].id,
-        email: DEV_USERS[devUser].email,
-        user_metadata: { name: DEV_USERS[devUser].name },
-      } as unknown as User)
-    : user;
-
-  return { session, user: effectiveUser, loading, devUser };
-}
-
-export function setDevUser(key: DevUserKey | null) {
-  if (key) {
-    localStorage.setItem('plugin-party-dev-user', key);
-  } else {
-    localStorage.removeItem('plugin-party-dev-user');
-  }
-  window.location.reload();
+  return { session, user, loading };
 }
 
 export async function signInWithMagicLink(email: string) {

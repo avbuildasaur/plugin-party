@@ -9,6 +9,7 @@ import { standings } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
 import { accountDisplayName } from "@/lib/account-name";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { hasStarted, readPending } from "@/lib/start";
 import { CATEGORIES, CATEGORY_LABEL, type PriceFilter } from "@/lib/types";
 
 export const Route = createFileRoute("/")({
@@ -33,6 +34,7 @@ function BoardPage() {
   const rows = standings(user, plugins, category, priceFilter);
   const names = new Map(plugins.map((plugin) => [plugin.id, plugin.name]));
   const rankedCount = CATEGORIES.reduce((sum, item) => sum + (user.rankings[item]?.length ?? 0), 0);
+  const notes = useParty((state) => state.pluginNotes ?? []);
   const displayName = accountDisplayName(account) || (user.name && user.name !== "You" ? user.name : "");
   const title = displayName ? `${displayName}'s Plugins` : "My Plugins";
 
@@ -45,6 +47,10 @@ function BoardPage() {
   }
 
   if (!account) return <Navigate to="/browse" replace />;
+  const started = hasStarted(account.id) || rankedCount > 0 || notes.some((item) => item.userId === user.id);
+  if (!started) return <Navigate to="/start" replace />;
+  const rankedIds = new Set(CATEGORIES.flatMap((item) => (user.rankings[item] ?? []).map((entry) => entry.pluginId)));
+  const stillToRank = readPending(account.id).filter((id) => !rankedIds.has(id));
 
   if (rankedCount === 0) {
     return (
@@ -108,6 +114,31 @@ function BoardPage() {
             </button>
           ))}
         </div>
+
+        {stillToRank.length ? (
+          <div className="mb-5 border-2 border-line bg-surface px-4 py-4">
+            <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Still to rank</p>
+            <p className="mt-1 text-sm text-muted">These share a category with one you already placed. They are not ranked yet.</p>
+            <ul className="mt-3 flex flex-col gap-2">
+              {stillToRank.map((id) => {
+                const plugin = plugins.find((item) => item.id === id);
+                if (!plugin) return null;
+                return (
+                  <li key={id}>
+                    <Link
+                      to="/rank/$pluginId"
+                      params={{ pluginId: id }}
+                      className="flex items-center justify-between gap-3 border-2 border-line bg-bg px-3 py-2"
+                    >
+                      <span className="truncate font-semibold">{plugin.name}</span>
+                      <span className="text-sm font-bold text-lime">Rank</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
 
         {rows.length === 0 ? (
           <div className="border-2 border-dashed border-line px-5 py-10 text-center">

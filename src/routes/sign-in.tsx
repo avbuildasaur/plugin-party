@@ -13,6 +13,6 @@ function SignInPage() {
       <div className="grid min-h-dvh place-items-center bg-bg text-sm text-muted">Loading…</div>
     );
   }
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to="/start" replace />;
   return <AuthGate />;
 }

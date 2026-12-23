@@ -19,9 +19,9 @@ function AboutPage() {
           Discover plugins through people you trust
         </h1>
         <p className="mt-4 text-base leading-relaxed text-muted">
-          Plugin Party is for producers and engineers who find tools through friends, sessions, and shared taste, not
-          through ad-driven marketplaces. Browse the catalog, learn from notes and guides, hear how a plugin actually
-          sounds, and leave what you know for the next person.
+          Plugin Party is for producers and engineers who find tools through friends, sessions, and shared taste.
+          Browse the catalog, learn from notes and guides, hear how a plugin actually sounds, and leave what you know
+          for the next person.
         </p>
 
         <section className="mt-10">

@@ -103,7 +103,7 @@ function FeedPage() {
   const notes = useParty((state) => state.pluginNotes ?? []);
   const guides = useParty((state) => state.pluginGuides ?? []);
   const clips = useParty((state) => state.pluginClips ?? []);
-  const { user: account, loading, devUser } = useSupabaseAuth();
+  const { user: account, loading } = useSupabaseAuth();
   const votes = useParty((state) => state.votes ?? []);
   const rankingItems = friendFeed(feed, user);
   const [sounds, setSounds] = useState<SoundRow[]>([]);
@@ -125,7 +125,7 @@ function FeedPage() {
 
   const friendIds = new Set(user.friends);
   const followed = new Set(user.followedPlugins ?? []);
-  const publicFeed = !account || Boolean(devUser);
+  const publicFeed = !account;
   const topIds = publicFeed
     ? new Set(
         leaderboard(

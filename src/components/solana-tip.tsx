@@ -15,8 +15,8 @@ export function SolanaTip({
   recipientName: string;
   recipientAddress: string;
 }) {
-  const { user: account, devUser, loading } = useSupabaseAuth();
-  const myAddress = !loading && account && !devUser ? solanaAddressFromAccount(account) : "";
+  const { user: account, loading } = useSupabaseAuth();
+  const myAddress = !loading && account ? solanaAddressFromAccount(account) : "";
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("0.05");
   const [status, setStatus] = useState("");
@@ -71,7 +71,7 @@ export function SolanaTip({
       </div>
       {open ? (
         <div className="mt-4">
-          {!account || devUser ? (
+          {!account ? (
             <Link to="/sign-in" className="inline-flex h-11 items-center border-2 border-lime bg-lime px-4 text-sm font-bold text-ink">
               Sign in with Solana to tip
             </Link>

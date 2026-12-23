@@ -54,6 +54,7 @@ interface PartyState {
     insertionIndex: number,
     comparisons: { opponentId: string; won: boolean }[],
   ) => void;
+  placeOnBoard: (pluginIds: string[]) => { placed: string[]; pending: string[] };
   addFriend: (email: string) => { ok: true } | { ok: false; error: string };
   removeFriend: (friendId: string) => void;
   toggleFollowPlugin: (pluginId: string) => void;
@@ -290,6 +291,35 @@ export const useParty = create<PartyState>()(
             });
           }
         }
+      },
+      placeOnBoard: (pluginIds) => {
+        const state = get();
+        const user = state.users.find((item) => item.id === state.currentUserId);
+        if (!user) return { placed: [], pending: pluginIds };
+        const placed: string[] = [];
+        const pending: string[] = [];
+        const seen = new Set<string>();
+        for (const pluginId of pluginIds) {
+          const plugin = state.plugins.find((item) => item.id === pluginId);
+          if (!plugin || seen.has(plugin.category)) {
+            if (plugin && !pending.includes(pluginId)) pending.push(pluginId);
+            continue;
+          }
+          seen.add(plugin.category);
+          const list = user.rankings[plugin.category] ?? [];
+          const already = list.some((entry) => entry.pluginId === pluginId);
+          if (already) {
+            placed.push(pluginId);
+            continue;
+          }
+          if (list.length > 0) {
+            pending.push(pluginId);
+            continue;
+          }
+          get().commitRanking(pluginId, 0, []);
+          placed.push(pluginId);
+        }
+        return { placed, pending };
       },
       addFriend: (query) => {
         const state = get();

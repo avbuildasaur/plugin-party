@@ -81,29 +81,6 @@ function stringField(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function UserSwitcher() {
-  const users = useParty((state) => state.users).filter((user) => user.id === "ankit" || user.id === "alexis");
-  const currentUserId = useParty((state) => state.currentUserId);
-  const switchUser = useParty((state) => state.switchUser);
-  return (
-    <label className="flex min-w-0 items-center gap-2 text-sm">
-      <span className="shrink-0 text-muted">You are</span>
-      <select
-        aria-label="You are"
-        value={currentUserId}
-        onChange={(event) => switchUser(event.target.value)}
-        className="h-11 min-w-0 border-2 border-line bg-surface px-3 font-semibold text-fg"
-      >
-        {users.map((user) => (
-          <option key={user.id} value={user.id}>
-            {user.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
 function AccountMenu({ avatar, name }: { avatar: string; name: string }) {
   const user = useParty(currentUser);
   const [open, setOpen] = useState(false);
@@ -201,7 +178,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const adoptAccount = useParty((state) => state.adoptAccount);
   const refreshFromServer = useParty((state) => state.refreshFromServer);
   const setDisplayName = useParty((state) => state.setDisplayName);
-  const { user: account, loading, devUser } = useSupabaseAuth();
+  const { user: account, loading } = useSupabaseAuth();
   const signedIn = !loading && Boolean(account);
   const nav = signedIn ? NAV : GUEST_NAV;
   const home = signedIn ? "/" : "/browse";
@@ -209,12 +186,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const avatarUrl = stringField(meta.avatar_url) || stringField(meta.picture);
   const fromAuth = usableName(accountLabel(account));
   const fromProfile = account && user.id === account.id ? usableName(user.name) : "";
-  const label = fromAuth || fromProfile || (devUser ? user.name : "");
-  const needsName = Boolean(account) && !devUser && !fromAuth && !fromProfile;
+  const label = fromAuth || fromProfile;
+  const needsName = Boolean(account) && !fromAuth && !fromProfile;
 
   useLayoutEffect(() => {
     if (loading) return;
-    if (!devUser && account) {
+    if (account) {
       const name = fromAuth || fromProfile;
       const profile = {
         id: account.id,
@@ -227,7 +204,7 @@ export function Shell({ children }: { children: ReactNode }) {
       return;
     }
     void refreshFromServer(null);
-  }, [loading, account, devUser, adoptAccount, refreshFromServer, fromAuth, fromProfile, user.id, meta.global_name, meta.full_name, meta.name, meta.preferred_username, meta.username]);
+  }, [loading, account, adoptAccount, refreshFromServer, fromAuth, fromProfile, user.id, meta.global_name, meta.full_name, meta.name, meta.preferred_username, meta.username]);
 
   return (
     <div className="min-h-dvh bg-bg text-fg">
@@ -251,7 +228,6 @@ export function Shell({ children }: { children: ReactNode }) {
               {signedIn ? (
                 <>
                   <p className="min-w-0 truncate text-xs text-muted">{label ? `Signed in as ${label}` : "Signed in"}</p>
-                  {devUser ? <UserSwitcher /> : null}
                   <AccountMenu avatar={user.avatarUrl || avatarUrl} name={label || "You"} />
                 </>
               ) : (

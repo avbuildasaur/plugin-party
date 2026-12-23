@@ -1,8 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { GhostButton, PrimaryButton, TextInput } from "@/components/ui";
-import { useParty } from "@/lib/store";
-import { setDevUser, signInWithDiscord, signInWithEthereum, signInWithMagicLink, signInWithSolana } from "@/lib/supabase-auth";
+import { signInWithDiscord, signInWithEthereum, signInWithMagicLink, signInWithSolana } from "@/lib/supabase-auth";
 
 function Mark({ children }: { children: ReactNode }) {
   return <span className="grid h-5 w-5 shrink-0 place-items-center">{children}</span>;
@@ -89,11 +88,6 @@ export function AuthGate() {
     if (err) setError(err.message);
   };
 
-  const enterAs = (id: "ankit" | "alexis") => {
-    useParty.getState().switchUser(id);
-    setDevUser(id);
-  };
-
   return (
     <div className="grid min-h-dvh place-items-center bg-bg px-4 py-10 text-fg">
       <div className="w-full max-w-md border-2 border-line bg-surface p-6 sm:p-8">
@@ -145,18 +139,6 @@ export function AuthGate() {
                 <SolanaMark />
                 Sign in with a Solana wallet
               </GhostButton>
-            </div>
-
-            <div className="mt-6 border-t-2 border-line pt-5">
-              <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Dev testing</p>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <GhostButton type="button" onClick={() => enterAs("ankit")}>
-                  I'm Ankit
-                </GhostButton>
-                <GhostButton type="button" onClick={() => enterAs("alexis")}>
-                  I'm Alexis
-                </GhostButton>
-              </div>
             </div>
           </>
         )}

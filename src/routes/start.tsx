@@ -4,7 +4,6 @@ import { Check } from "lucide-react";
 import { Shell } from "@/components/shell";
 import { GhostButton, PluginArt, PrimaryButton, TextInput, cn } from "@/components/ui";
 import { hasStarted, markStarted, savePending } from "@/lib/start";
-import { upsertProfile } from "@/lib/remote";
 import { currentUser, useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { CATEGORIES } from "@/lib/types";
@@ -28,6 +27,8 @@ function StartPage() {
   const [pending, setPending] = useState<string[]>([]);
   const [notePlugin, setNotePlugin] = useState("");
   const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   const ranked = CATEGORIES.some((category) => (user.rankings[category]?.length ?? 0) > 0);
   const wrote = notes.some((item) => item.userId === user.id);
@@ -61,23 +62,46 @@ function StartPage() {
   }
 
   async function continueToNote() {
-    const me = useParty.getState().users.find((item) => item.id === account!.id);
-    await upsertProfile({ id: account!.id, name: me?.name || "You", email: account!.email ?? "" });
+    if (!account || saving) return;
+    setSaving(true);
+    setError("");
+    const me = useParty.getState().users.find((item) => item.id === account.id);
+    useParty.getState().adoptAccount({ id: account.id, name: me?.name || "You", email: account.email ?? "" });
     const result = placeOnBoard(picked);
-    const followed = useParty.getState().users.find((item) => item.id === account!.id)?.followedPlugins ?? [];
+    const message = await result.saved;
+    if (message) {
+      setSaving(false);
+      setError(message);
+      return;
+    }
+    const followed = useParty.getState().users.find((item) => item.id === account.id)?.followedPlugins ?? [];
     for (const id of picked) {
       if (!followed.includes(id)) toggleFollowPlugin(id);
     }
     setPlaced(result.placed);
     setPending(result.pending);
-    savePending(account!.id, result.pending);
+    savePending(account.id, result.pending);
     setNotePlugin(picked[0] ?? "");
+    setSaving(false);
     setStep("note");
   }
 
-  function finish(post: boolean) {
-    if (post && notePlugin && note.trim()) addPluginNote(notePlugin, note);
-    markStarted(account!.id);
+  async function finish(post: boolean) {
+    if (!account || saving) return;
+    setSaving(true);
+    setError("");
+    if (post && notePlugin && note.trim()) {
+      const me = useParty.getState().users.find((item) => item.id === account.id);
+      useParty.getState().adoptAccount({ id: account.id, name: me?.name || "You", email: account.email ?? "" });
+      const message = await addPluginNote(notePlugin, note);
+      if (message) {
+        setSaving(false);
+        setError(message);
+        return;
+      }
+    }
+    markStarted(account.id);
+    setSaving(false);
     setStep("done");
   }
 
@@ -127,8 +151,8 @@ function StartPage() {
               })}
             </ul>
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <PrimaryButton type="button" disabled={picked.length < 1} onClick={() => void continueToNote()}>
-                Continue
+              <PrimaryButton type="button" disabled={picked.length < 1 || saving} onClick={() => void continueToNote()}>
+                {saving ? "Saving…" : "Continue"}
               </PrimaryButton>
               <GhostButton
                 type="button"
@@ -141,6 +165,7 @@ function StartPage() {
               </GhostButton>
               <p className="text-sm text-muted">{picked.length === 1 ? "1 selected" : `${picked.length} selected`}</p>
             </div>
+            {error ? <p className="mt-3 text-sm text-tan">{error}</p> : null}
           </>
         ) : null}
 
@@ -179,13 +204,14 @@ function StartPage() {
             />
             <p className="mt-1 text-xs text-muted">Short is fine.</p>
             <div className="mt-5 flex flex-wrap gap-3">
-              <PrimaryButton type="button" disabled={!note.trim() || !notePlugin} onClick={() => finish(true)}>
-                Post note
+              <PrimaryButton type="button" disabled={!note.trim() || !notePlugin || saving} onClick={() => void finish(true)}>
+                {saving ? "Saving…" : "Post note"}
               </PrimaryButton>
-              <GhostButton type="button" onClick={() => finish(false)}>
+              <GhostButton type="button" disabled={saving} onClick={() => void finish(false)}>
                 Skip
               </GhostButton>
             </div>
+            {error ? <p className="mt-3 text-sm text-tan">{error}</p> : null}
           </>
         ) : null}
 
@@ -228,6 +254,10 @@ function StartPage() {
             {note.trim() && notePlugin ? (
               <div className="mt-5 border-2 border-line bg-surface px-4 py-3 text-sm">{note.trim()}</div>
             ) : null}
+            <p className="mt-5 text-sm leading-relaxed text-muted">
+              Gas up other people's notes and guides with the small flame whenever they help. The larger teal flame is a
+              super fire. You only get one a day, for the best thing you saw. They get 10 gas points. You get 2.
+            </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link to="/">
                 <PrimaryButton type="button">See your plugins</PrimaryButton>

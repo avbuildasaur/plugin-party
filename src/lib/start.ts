@@ -1,5 +1,5 @@
-const KEY = "plugin-party-started";
-const PENDING = "plugin-party-unranked";
+const KEY = "plugin-party-started-v2";
+const PENDING = "plugin-party-unranked-v2";
 
 export function startKey(userId: string): string {
   return `${KEY}:${userId}`;

@@ -68,7 +68,7 @@ type Activity =
     };
 
 function PostLink({ item, className, children }: { item: Activity; className?: string; children: ReactNode }) {
-  const box = cn("block border-2 border-line bg-surface px-4 py-3 hover:border-tan", className);
+  const box = cn("block w-full min-w-0 border-2 border-line bg-surface px-4 py-3 hover:border-tan", className);
   if (item.kind === "rank") {
     return (
       <Link to="/profile/$userId" params={{ userId: item.userId }} hash={`post-rank-${item.pluginId}`} className={box}>
@@ -187,7 +187,7 @@ function FeedPage() {
     <Shell>
       <div className="mx-auto max-w-3xl">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Everyone</p>
-        <h1 className="font-display text-4xl font-bold tracking-tight">Feed</h1>
+        <h1 className="break-words font-display text-3xl font-bold tracking-tight sm:text-4xl">Feed</h1>
         <p className="mt-2 text-sm text-muted">
           Rankings, notes, guides, clips, and sounds from every producer. Same feed whether you are signed in or not.
         </p>

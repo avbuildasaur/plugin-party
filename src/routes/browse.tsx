@@ -106,11 +106,11 @@ function BrowsePage() {
         {results.length === 0 ? (
           <p className="mt-6 text-sm text-muted">Nothing matches. Try a maker, or clear a filter.</p>
         ) : (
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+          <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {results.map((plugin) => {
               const standing = findStanding(user, plugins, plugin.id);
               return (
-                <li key={plugin.id} className="flex h-full flex-col border-2 border-line bg-surface transition-colors duration-150 hover:border-indigo">
+                <li key={plugin.id} className="flex h-full min-w-0 flex-col border-2 border-line bg-surface transition-colors duration-150 hover:border-indigo">
                   <Link
                     to="/plugin/$pluginId"
                     params={{ pluginId: plugin.id }}
@@ -118,7 +118,7 @@ function BrowsePage() {
                   >
                     <PluginArt plugin={plugin} rank={account ? (standing?.rank ?? null) : null} className="aspect-video w-full" />
                     <div>
-                      <p className="font-semibold">{plugin.name}</p>
+                      <p className="break-words font-semibold">{plugin.name}</p>
                       <p className="text-sm text-muted">{plugin.maker}</p>
                     </div>
                     <PluginBlurb plugin={plugin} />

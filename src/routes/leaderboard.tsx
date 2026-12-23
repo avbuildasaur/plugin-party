@@ -66,18 +66,18 @@ function LeaderboardPage() {
                   to="/profile/$userId"
                   params={{ userId: row.user.id }}
                   className={cn(
-                    "flex items-center gap-3 border-2 px-4 py-3 hover:border-indigo",
+                    "flex min-w-0 items-center gap-3 border-2 px-3 py-3 hover:border-indigo sm:px-4",
                     mine ? "border-violet bg-surface" : "border-line bg-surface",
                   )}
                 >
                   <span className="w-8 font-display text-lg font-bold tabular-nums text-tan">{index + 1}</span>
                   <Avatar name={row.user.name} src={row.user.avatarUrl} seed={row.user.id} />
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold">
+                    <p className="truncate font-semibold">
                       {name}
                       {mine ? <span className="ml-2 text-xs font-bold text-violet">You</span> : null}
                     </p>
-                    <p className="text-sm text-muted">{row.user.email}</p>
+                    <p className="truncate text-sm text-muted">{row.user.email}</p>
                   </div>
                   <p className="flex w-12 flex-col items-center">
                     <span className="text-lg leading-none" aria-hidden="true">🔥</span>

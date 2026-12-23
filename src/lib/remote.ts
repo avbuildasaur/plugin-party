@@ -62,6 +62,7 @@ export type PartySnapshot = {
   votes: Vote[];
   feed: FeedItem[];
   chains: PluginChain[];
+  profilesMissing?: boolean;
 };
 
 function stamp(value: string): number {
@@ -117,7 +118,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       supabase.from("plugin_chains").select("user_id, slot, title, plugin_ids"),
     ]);
 
-  if (pluginsRes.error || profilesRes.error) return null;
+  if (pluginsRes.error && notesRes.error && rankingsRes.error) return null;
 
   const plugins: Plugin[] = ((pluginsRes.data ?? []) as PluginRow[]).map((row) => ({
     id: row.id,
@@ -132,26 +133,45 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
   }));
 
   const users = new Map<string, User>();
-  for (const row of (profilesRes.data ?? []) as unknown as ProfileRow[]) {
-    users.set(row.id, {
-      id: row.id,
-      name: usableName(row.username) || row.name,
-      email: row.email ?? "",
+  if (!profilesRes.error) {
+    for (const row of (profilesRes.data ?? []) as unknown as ProfileRow[]) {
+      users.set(row.id, {
+        id: row.id,
+        name: usableName(row.username) || row.name,
+        email: row.email ?? "",
+        rankings: blankRankings(),
+        streak: {
+          current: row.streak_current,
+          longest: row.streak_longest,
+          lastDate: row.streak_last_date,
+        },
+        friends: [],
+        followedPlugins: [],
+        behindTheScenes: row.behind_the_scenes,
+        bio: row.bio ?? "",
+        link: row.link ?? "",
+        avatarUrl: row.avatar_url ?? undefined,
+        solanaAddress: isSolanaAddress(row.solana_address) ? row.solana_address?.trim() : undefined,
+      });
+    }
+  }
+
+  const ensureUser = (id: string): User | undefined => {
+    if (!id || isMockAccount(id)) return undefined;
+    const existing = users.get(id);
+    if (existing) return existing;
+    const stub: User = {
+      id,
+      name: "New producer",
+      email: "",
       rankings: blankRankings(),
-      streak: {
-        current: row.streak_current,
-        longest: row.streak_longest,
-        lastDate: row.streak_last_date,
-      },
+      streak: { current: 0, longest: 0, lastDate: null },
       friends: [],
       followedPlugins: [],
-      behindTheScenes: row.behind_the_scenes,
-      bio: row.bio ?? "",
-      link: row.link ?? "",
-      avatarUrl: row.avatar_url ?? undefined,
-      solanaAddress: isSolanaAddress(row.solana_address) ? row.solana_address?.trim() : undefined,
-    });
-  }
+    };
+    users.set(id, stub);
+    return stub;
+  };
 
   const grouped = new Map<string, RankingRow[]>();
   for (const row of (rankingsRes.data ?? []) as RankingRow[]) {
@@ -162,7 +182,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
   }
   for (const [key, rows] of grouped) {
     const [userId, category] = key.split(":") as [string, Category];
-    const user = users.get(userId);
+    const user = ensureUser(userId);
     if (!user || !CATEGORIES.includes(category)) continue;
     rows.sort((a, b) => a.position - b.position);
     user.rankings[category] = rows.map((row) => ({
@@ -196,7 +216,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       createdAt: stamp(row.created_at),
     }))
     .sort((a, b) => b.createdAt - a.createdAt)
-    .filter((post) => users.has(post.userId));
+    .filter((post) => !isMockAccount(post.userId));
 
   const guides: PluginGuide[] = ((guidesRes.data ?? []) as { id: string; user_id: string; plugin_id: string; title: string; body: string; created_at: string }[])
     .map((row) => ({
@@ -208,7 +228,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       createdAt: stamp(row.created_at),
     }))
     .sort((a, b) => b.createdAt - a.createdAt)
-    .filter((post) => users.has(post.userId));
+    .filter((post) => !isMockAccount(post.userId));
 
   const clips: PluginClipPost[] = ((clipsRes.data ?? []) as { id: string; user_id: string; plugin_id: string; title: string; storage_path: string; created_at: string }[])
     .map((row) => ({
@@ -220,7 +240,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       createdAt: stamp(row.created_at),
     }))
     .sort((a, b) => b.createdAt - a.createdAt)
-    .filter((post) => users.has(post.userId));
+    .filter((post) => !isMockAccount(post.userId));
 
   const votes: Vote[] = ((gasRes.data ?? []) as { post_kind: PostKind; post_id: string; author_id: string; voter_id: string; created_at: string }[])
     .map((row) => ({
@@ -230,7 +250,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       voterId: row.voter_id,
       createdAt: stamp(row.created_at),
     }))
-    .filter((vote) => users.has(vote.authorId) && users.has(vote.voterId));
+    .filter((vote) => !isMockAccount(vote.authorId) && !isMockAccount(vote.voterId));
 
   const feed: FeedItem[] = [];
   for (const user of users.values()) {
@@ -257,7 +277,15 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
         title: row.title ?? "",
         pluginIds: Array.isArray(row.plugin_ids) ? row.plugin_ids : [],
       }))
-    .filter((chain) => users.has(chain.userId));
+    .filter((chain) => !isMockAccount(chain.userId));
+
+  for (const post of notes) ensureUser(post.userId);
+  for (const post of guides) ensureUser(post.userId);
+  for (const post of clips) ensureUser(post.userId);
+  for (const vote of votes) {
+    ensureUser(vote.authorId);
+    ensureUser(vote.voterId);
+  }
 
   return {
     plugins,
@@ -266,8 +294,9 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
     guides,
     clips,
     votes,
-    feed: feed.slice(0, 50),
+    feed: feed.slice(0, 80),
     chains,
+    profilesMissing: Boolean(profilesRes.error),
   };
 }
 
@@ -319,36 +348,24 @@ export async function ensureCatalog(userId: string): Promise<void> {
   const { data, error } = await supabase.from("plugins").select("id");
   if (error) return;
   const have = new Set((data ?? []).map((row: { id: string }) => row.id));
-  const missing = CATALOG.filter((plugin) => !have.has(plugin.id));
-  if (!missing.length) return;
-  await supabase.from("plugins").insert(
-    missing.map((plugin) => ({
-      id: plugin.id,
-      name: plugin.name,
-      maker: plugin.maker,
-      category: plugin.category,
-      price_type: plugin.priceType,
-      daw: plugin.daw,
-      image: plugin.image ?? null,
-      summary: plugin.summary ?? null,
-      url: plugin.url ?? null,
-      created_by: userId,
-    })),
-  );
+  for (const plugin of CATALOG) {
+    if (!have.has(plugin.id)) await ensurePluginRow(plugin.id, userId);
+  }
 }
 
-export async function upsertProfile(profile: { id: string; name: string; email: string }): Promise<void> {
-  if (!isAccountId(profile.id)) return;
+export async function upsertProfile(profile: { id: string; name: string; email: string }): Promise<string | null> {
+  if (!isAccountId(profile.id)) return "Sign in again.";
   const incoming = usableName(profile.name);
   let name = incoming;
   if (!name) {
     const { data } = await supabase.from("profiles").select("name").eq("id", profile.id).maybeSingle();
     name = usableName(data?.name) || "You";
   }
-  await supabase.from("profiles").upsert(
+  const { error } = await supabase.from("profiles").upsert(
     { id: profile.id, name, email: profile.email },
     { onConflict: "id" },
   );
+  return error?.message ?? null;
 }
 
 async function writeProfileName(userId: string, clean: string, email: string, includeUsername: boolean): Promise<string | null> {
@@ -405,20 +422,65 @@ export async function savePlugin(plugin: Plugin, userId: string): Promise<void> 
   });
 }
 
-export async function saveCategory(userId: string, category: Category, list: User["rankings"][Category]): Promise<void> {
-  if (!isAccountId(userId) || list.length === 0) return;
-  await supabase.from("rankings").upsert(
-    list.map((entry, position) => ({
-      user_id: userId,
-      plugin_id: entry.pluginId,
-      category,
-      elo: entry.elo,
-      position,
-      ranked_at: new Date(entry.rankedAt).toISOString(),
-      comparisons: entry.comparisons,
-    })),
-    { onConflict: "user_id,plugin_id" },
-  );
+function alreadyThere(message: string | undefined): boolean {
+  return Boolean(message && /duplicate|23505|already exists/i.test(message));
+}
+
+async function ensurePluginRow(pluginId: string, userId: string): Promise<string | null> {
+  if (!isAccountId(userId)) return "Sign in again.";
+  const { data } = await supabase.from("plugins").select("id").eq("id", pluginId).maybeSingle();
+  if (data) return null;
+  const plugin = CATALOG.find((item) => item.id === pluginId);
+  if (!plugin) return "That plugin isn't available yet.";
+  const row = {
+    id: plugin.id,
+    name: plugin.name,
+    maker: plugin.maker,
+    category: plugin.category,
+    price_type: plugin.priceType,
+    daw: plugin.daw,
+    image: plugin.image ?? null,
+    summary: plugin.summary ?? null,
+    url: plugin.url ?? null,
+    created_by: userId,
+  };
+  const first = await supabase.from("plugins").insert(row);
+  if (!first.error || alreadyThere(first.error.message)) return null;
+  if (/column|schema cache/i.test(first.error.message)) {
+    const second = await supabase.from("plugins").insert({
+      id: plugin.id,
+      name: plugin.name,
+      maker: plugin.maker,
+      category: plugin.category,
+      price_type: plugin.priceType,
+      daw: plugin.daw,
+      created_by: userId,
+    });
+    if (!second.error || alreadyThere(second.error.message)) return null;
+    return second.error.message;
+  }
+  return first.error.message;
+}
+
+export async function saveCategory(userId: string, category: Category, list: User["rankings"][Category]): Promise<string | null> {
+  if (!isAccountId(userId) || list.length === 0) return null;
+  for (const entry of list) {
+    const pluginError = await ensurePluginRow(entry.pluginId, userId);
+    if (pluginError) return pluginError;
+  }
+  const rows = list.map((entry, position) => ({
+    user_id: userId,
+    plugin_id: entry.pluginId,
+    category,
+    elo: entry.elo,
+    position,
+    ranked_at: new Date(entry.rankedAt).toISOString(),
+    comparisons: entry.comparisons,
+  }));
+  const first = await supabase.from("rankings").upsert(rows, { onConflict: "user_id,plugin_id" });
+  if (!first.error) return null;
+  const second = await supabase.from("rankings").upsert(rows, { onConflict: "user_id,plugin_id" });
+  return second.error?.message ?? null;
 }
 
 export async function saveStreak(userId: string, streak: User["streak"]): Promise<void> {
@@ -433,27 +495,49 @@ export async function saveStreak(userId: string, streak: User["streak"]): Promis
     .eq("id", userId);
 }
 
-export async function saveNote(note: PluginNote): Promise<void> {
-  if (!isAccountId(note.userId)) return;
-  await supabase.from("notes").insert({
+export async function saveNote(note: PluginNote, profile?: { name: string; email: string }): Promise<string | null> {
+  if (!isAccountId(note.userId)) return "Sign in again.";
+  if (profile) {
+    const profileError = await upsertProfile({ id: note.userId, name: profile.name, email: profile.email });
+    if (profileError) return profileError;
+  }
+  const pluginError = await ensurePluginRow(note.pluginId, note.userId);
+  if (pluginError) return pluginError;
+  const row = {
     id: note.id,
     user_id: note.userId,
     plugin_id: note.pluginId,
     body: note.body,
     created_at: new Date(note.createdAt).toISOString(),
-  });
+  };
+  const first = await supabase.from("notes").insert(row);
+  if (!first.error || alreadyThere(first.error.message)) return null;
+  const second = await supabase.from("notes").insert(row);
+  if (!second.error || alreadyThere(second.error.message)) return null;
+  return second.error.message;
 }
 
-export async function saveGuide(guide: PluginGuide): Promise<void> {
-  if (!isAccountId(guide.userId)) return;
-  await supabase.from("guides").insert({
+export async function saveGuide(guide: PluginGuide, profile?: { name: string; email: string }): Promise<string | null> {
+  if (!isAccountId(guide.userId)) return "Sign in again.";
+  if (profile) {
+    const profileError = await upsertProfile({ id: guide.userId, name: profile.name, email: profile.email });
+    if (profileError) return profileError;
+  }
+  const pluginError = await ensurePluginRow(guide.pluginId, guide.userId);
+  if (pluginError) return pluginError;
+  const row = {
     id: guide.id,
     user_id: guide.userId,
     plugin_id: guide.pluginId,
     title: guide.title,
     body: guide.body,
     created_at: new Date(guide.createdAt).toISOString(),
-  });
+  };
+  const first = await supabase.from("guides").insert(row);
+  if (!first.error || alreadyThere(first.error.message)) return null;
+  const second = await supabase.from("guides").insert(row);
+  if (!second.error || alreadyThere(second.error.message)) return null;
+  return second.error.message;
 }
 
 export async function saveClipRow(clip: PluginClipPost): Promise<void> {

@@ -9,13 +9,13 @@ import { solanaAddressFromAccount } from "@/lib/solana";
 import { Avatar, cn, PrimaryButton, TextInput } from "./ui";
 
 const NAV = [
-  { to: "/", label: "My Plugins", icon: LayoutGrid, exact: true },
-  { to: "/browse", label: "Browse", icon: Search, exact: false },
-  { to: "/feed", label: "Feed", icon: AudioLines, exact: false },
-  { to: "/friends", label: "Friends", icon: Users, exact: false },
-  { to: "/leaderboard", label: "Top Contributors", icon: Trophy, exact: false },
-  { to: "/streaks", label: "Streaks", icon: Flame, exact: false },
-  { to: "/about", label: "About", icon: Music2, exact: false },
+  { to: "/", label: "My Plugins", short: "Plugins", icon: LayoutGrid, exact: true },
+  { to: "/browse", label: "Browse", short: "Browse", icon: Search, exact: false },
+  { to: "/feed", label: "Feed", short: "Feed", icon: AudioLines, exact: false },
+  { to: "/friends", label: "Friends", short: "Friends", icon: Users, exact: false },
+  { to: "/leaderboard", label: "Top Contributors", short: "Top", icon: Trophy, exact: false },
+  { to: "/streaks", label: "Streaks", short: "Streak", icon: Flame, exact: false },
+  { to: "/about", label: "About", short: "About", icon: Music2, exact: false },
 ] as const;
 
 const GUEST_NAV = NAV.filter((item) => item.to === "/browse" || item.to === "/feed" || item.to === "/leaderboard" || item.to === "/about");
@@ -131,12 +131,14 @@ function AccountMenu({ avatar, name, method }: { avatar: string; name: string; m
 function NavLink({
   to,
   label,
+  short,
   icon: Icon,
   exact,
   compact,
 }: {
   to: (typeof NAV)[number]["to"];
   label: string;
+  short: string;
   icon: (typeof NAV)[number]["icon"];
   exact: boolean;
   compact?: boolean;
@@ -148,7 +150,7 @@ function NavLink({
       to={to}
       className={cn(
         "nav-link group relative flex items-center gap-2.5 overflow-hidden",
-        compact ? "h-14 flex-col justify-center gap-0.5 border-t-2 px-1" : "h-11 border-l-[3px] px-3",
+        compact ? "h-14 min-w-0 flex-1 flex-col justify-center gap-0.5 border-t-2 px-0.5" : "h-11 border-l-[3px] px-3",
         active
           ? "nav-link-active border-lime bg-surface text-fg"
           : "border-transparent text-muted hover:border-lime/50 hover:bg-surface-2 hover:text-lime",
@@ -161,10 +163,10 @@ function NavLink({
       <span
         className={cn(
           "nav-link-label font-edge text-[13px] font-semibold uppercase tracking-[0.08em]",
-          compact && "max-w-[4.6rem] text-center text-[9px] leading-tight tracking-[0.04em]",
+          compact && "w-full truncate text-center text-[10px] leading-tight tracking-normal",
         )}
       >
-        {label}
+        {compact ? short : label}
       </span>
     </Link>
   );
@@ -185,9 +187,18 @@ export function Shell({ children }: { children: ReactNode }) {
   const label = sessionLabel(account, token, fromProfile);
   const method = signInMethodLabel(account, token);
   const needsName = Boolean(account) && !label;
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    if (useParty.persist.hasHydrated()) {
+      setHydrated(true);
+      return;
+    }
+    return useParty.persist.onFinishHydration(() => setHydrated(true));
+  }, []);
 
   useLayoutEffect(() => {
-    if (loading) return;
+    if (!hydrated || loading) return;
     if (account) {
       const name = label;
       const profile = {
@@ -201,10 +212,35 @@ export function Shell({ children }: { children: ReactNode }) {
       return;
     }
     void refreshFromServer(null);
-  }, [loading, account, adoptAccount, refreshFromServer, label, user.id]);
+  }, [hydrated, loading, account, adoptAccount, refreshFromServer, label, user.id]);
+
+  useEffect(() => {
+    if (!hydrated || loading) return;
+    const pull = () => {
+      if (document.visibilityState === "hidden") return;
+      if (account) {
+        void refreshFromServer({
+          id: account.id,
+          name: label,
+          email: account.email ?? "",
+          solanaAddress: solanaAddressFromAccount(account),
+        });
+        return;
+      }
+      void refreshFromServer(null);
+    };
+    const timer = window.setInterval(pull, 15000);
+    window.addEventListener("focus", pull);
+    document.addEventListener("visibilitychange", pull);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", pull);
+      document.removeEventListener("visibilitychange", pull);
+    };
+  }, [hydrated, loading, account, label, refreshFromServer]);
 
   return (
-    <div className="min-h-dvh bg-bg text-fg">
+    <div className="min-h-dvh overflow-x-clip bg-bg text-fg">
       <div className="mx-auto flex w-full max-w-6xl">
         <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r-2 border-line px-4 py-6 md:flex">
           <Wordmark to={home} />
@@ -219,12 +255,11 @@ export function Shell({ children }: { children: ReactNode }) {
           <header className="flex items-center justify-between gap-3 border-b-2 border-line px-4 py-3 md:justify-end md:px-8">
             <div className="min-w-0 md:hidden">
               <Wordmark to={home} />
-              <p className="text-[11px] text-muted">Discover new plugins with friends</p>
             </div>
             <div className="flex min-w-0 items-center justify-end gap-3">
               {signedIn ? (
                 <>
-                  <p className="min-w-0 truncate text-xs text-muted">{label ? `Signed in as ${label}` : "Signed in"}</p>
+                  <p className="hidden min-w-0 truncate text-xs text-muted sm:block">{label ? `Signed in as ${label}` : "Signed in"}</p>
                   <AccountMenu avatar={user.avatarUrl || avatarUrl} name={label || "You"} method={method} />
                 </>
               ) : (
@@ -237,15 +272,12 @@ export function Shell({ children }: { children: ReactNode }) {
               )}
             </div>
           </header>
-          <main className="px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">{children}</main>
+          <main className="min-w-0 px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">{children}</main>
         </div>
       </div>
       {needsName ? <UsernamePrompt onSave={setDisplayName} /> : null}
       <nav
-        className={cn(
-          "fixed inset-x-0 bottom-0 z-30 grid border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden",
-          signedIn ? "grid-cols-7" : "grid-cols-4",
-        )}
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {nav.map((item) => (
           <NavLink key={item.to} {...item} compact />

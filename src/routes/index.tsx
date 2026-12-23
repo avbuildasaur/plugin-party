@@ -94,18 +94,18 @@ function BoardPage() {
   return (
     <Shell>
       <div className="mx-auto w-full max-w-4xl">
-        <div className="mb-6 flex items-end justify-between gap-3">
-          <div>
-            <h1 className="font-display text-4xl font-bold tracking-tight">{title}</h1>
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="break-words font-display text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>
             <p className="text-sm text-muted">{CATEGORY_LABEL[category]}</p>
           </div>
-          <PrimaryButton type="button" onClick={() => setAdding(true)}>
+          <PrimaryButton type="button" className="w-full sm:w-auto" onClick={() => setAdding(true)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Add
           </PrimaryButton>
         </div>
 
-        <div className="mb-4 flex flex-wrap gap-2">
+        <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
           {CATEGORIES.map((item) => (
             <CategoryButton
               key={item}
@@ -120,14 +120,14 @@ function BoardPage() {
           ))}
         </div>
 
-        <div className="mb-5 inline-flex border-2 border-line p-1">
+        <div className="mb-5 grid w-full grid-cols-3 border-2 border-line p-1 sm:inline-grid sm:w-auto">
           {FILTERS.map((filter) => (
             <button
               key={filter.id}
               type="button"
               onClick={() => setPriceFilter(filter.id)}
               className={cn(
-                "h-9 px-4 text-sm font-bold",
+                "h-9 w-full px-2 text-sm font-bold sm:px-4",
                 priceFilter === filter.id ? "bg-indigo text-fg" : "text-muted",
               )}
             >
@@ -174,17 +174,17 @@ function BoardPage() {
         ) : (
           <ol className="flex flex-col gap-2">
             {rows.map((row) => (
-              <li key={row.plugin.id} className="border-2 border-line bg-surface transition-colors duration-150 hover:border-indigo">
+              <li key={row.plugin.id} className="w-full min-w-0 border-2 border-line bg-surface transition-colors duration-150 hover:border-indigo">
                 <Link
                   to="/plugin/$pluginId"
                   params={{ pluginId: row.plugin.id }}
                   className="block px-4 pt-4"
                 >
-                  <div className="flex items-start gap-3">
-                    <PluginArt plugin={row.plugin} rank={row.rank} className="h-24 w-40" />
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                    <PluginArt plugin={row.plugin} rank={row.rank} className="aspect-video w-full sm:h-24 sm:w-40 sm:aspect-auto" />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <p className="truncate font-semibold">{row.plugin.name}</p>
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 break-words font-semibold">{row.plugin.name}</p>
                         <Pill tone={row.plugin.priceType === "paid" ? "tan" : "lime"}>
                           {row.plugin.priceType === "free" ? "Free" : row.plugin.priceType === "paid" ? "Paid" : "Free tier"}
                         </Pill>

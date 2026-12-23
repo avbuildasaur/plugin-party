@@ -56,7 +56,7 @@ function PluginPage() {
         <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start">
           <PluginArt plugin={plugin} rank={account ? (standing?.rank ?? null) : null} className="aspect-video w-full sm:w-72" />
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-4xl font-bold tracking-tight">{plugin.name}</h1>
+            <h1 className="break-words font-display text-3xl font-bold tracking-tight sm:text-4xl">{plugin.name}</h1>
             <p className="mt-1 text-lg text-muted">{plugin.maker}</p>
             <MakerLink plugin={plugin} className="mt-2" />
             <div className="mt-3">
@@ -75,12 +75,13 @@ function PluginPage() {
                 {standing ? `#${standing.rank}` : "—"}
               </p>
             </div>
-            <div className="flex gap-2">
-              <GhostButton type="button" onClick={() => toggleFollowPlugin(plugin.id)}>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <GhostButton type="button" className="w-full sm:w-auto" onClick={() => toggleFollowPlugin(plugin.id)}>
                 {following ? "Following" : "Follow plugin"}
               </GhostButton>
               <PrimaryButton
                 type="button"
+                className="w-full sm:w-auto"
                 onClick={() => {
                   setActiveCategory(plugin.category);
                   void navigate({ to: "/rank/$pluginId", params: { pluginId: plugin.id } });

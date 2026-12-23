@@ -14,7 +14,6 @@ function AboutPage() {
   return (
     <Shell>
       <article className="mx-auto max-w-2xl">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">About</p>
         <h1 className="font-display text-4xl font-bold tracking-tight sm:text-5xl">
           Discover plugins through people you trust
         </h1>
@@ -54,6 +53,16 @@ function AboutPage() {
               a plugin on your personal board for that category.
             </li>
           </ul>
+        </section>
+
+        <section className="mt-10">
+          <h2 className="font-display text-2xl font-bold">Super fire</h2>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Gas up is the small flame, and you can use it as often as you want. Super fire is the larger teal flame
+            beside it. You get one super fire a day, so save it for the best thing you saw: a note, a guide, a clip, or
+            a sound. The person who made it gets 10 gas points. You get 2 gas points for spending it. You can't super
+            fire your own post, and a new one doesn't show up until the next day.
+          </p>
         </section>
 
         <section className="mt-10">

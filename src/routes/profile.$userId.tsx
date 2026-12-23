@@ -55,6 +55,18 @@ function ProfilePage() {
   const ranked = person ? rankedEntries(person) : [];
   const top = ranked.slice(0, 3);
   const byId = useMemo(() => new Map(plugins.map((plugin) => [plugin.id, plugin])), [plugins]);
+  const writing = useMemo(
+    () =>
+      [
+        ...notes
+          .filter((post) => post.userId === userId)
+          .map((post) => ({ kind: "note" as const, id: post.id, pluginId: post.pluginId, title: "", body: post.body, createdAt: post.createdAt })),
+        ...guides
+          .filter((post) => post.userId === userId)
+          .map((post) => ({ kind: "guide" as const, id: post.id, pluginId: post.pluginId, title: post.title, body: post.body, createdAt: post.createdAt })),
+      ].sort((a, b) => b.createdAt - a.createdAt),
+    [notes, guides, userId],
+  );
 
   useEffect(() => {
     if (!highlight.startsWith("post-rank-")) return;
@@ -130,6 +142,36 @@ function ProfilePage() {
             </span>
           </label>
         ) : null}
+
+        <section className="mt-8">
+          <h2 className="font-display text-2xl font-bold">Notes and guides</h2>
+          {writing.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">No notes or guides yet.</p>
+          ) : (
+            <ul className="mt-3 flex flex-col gap-2">
+              {writing.map((post) => {
+                const plugin = byId.get(post.pluginId);
+                return (
+                  <li key={`${post.kind}-${post.id}`}>
+                    <Link
+                      to="/plugin/$pluginId"
+                      params={{ pluginId: post.pluginId }}
+                      hash={`post-${post.kind}-${post.id}`}
+                      className="block min-w-0 border-2 border-line bg-surface px-4 py-3 hover:border-tan"
+                    >
+                      <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">
+                        {post.kind === "guide" ? "Guide" : "Note"}
+                        {plugin ? ` · ${plugin.name}` : ""}
+                      </p>
+                      {post.title ? <p className="mt-1 break-words font-semibold">{post.title}</p> : null}
+                      <p className="mt-1 line-clamp-3 break-words text-sm leading-relaxed text-fg">{post.body}</p>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
 
         {person ? (
           <section className="mt-8">
@@ -284,7 +326,7 @@ function StatsBoard({
                 : "Contributing behind the scenes."}
             </p>
           ) : (
-            <p className="mt-2 text-sm text-muted">Guides count as 3. Notes, clips, sounds, and rankings count as 1.</p>
+            <p className="mt-2 text-sm text-muted">Guides count as 3. Notes, clips, sounds, and rankings count as 1. A super fire is 10 for them and 2 for you.</p>
           )}
         </div>
         <div className="border-b-2 border-line px-5 py-6 sm:border-b-0">
@@ -293,11 +335,11 @@ function StatsBoard({
           <p className="mt-2 text-sm text-muted">Across every category on the board.</p>
         </div>
       </div>
-      <ul className="grid grid-cols-2 border-t-2 border-line sm:grid-cols-4">
+      <ul className="grid grid-cols-2 border-t-2 border-line md:grid-cols-4">
         {posts.map((post, index) => (
           <li
             key={post.label}
-            className={`border-line px-5 py-4 ${index % 2 === 0 ? "border-r-2 sm:border-r-0" : ""} ${index < 2 ? "border-b-2 sm:border-b-0" : ""} ${index > 0 ? "sm:border-l-2" : ""}`}
+            className={`min-w-0 border-line px-4 py-4 sm:px-5 ${index % 2 === 0 ? "border-r-2 md:border-r-0" : ""} ${index < 2 ? "border-b-2 md:border-b-0" : ""} ${index > 0 ? "md:border-l-2" : ""}`}
           >
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{post.label}</p>
             <p className="mt-1 font-display text-4xl font-bold tabular-nums">{post.count}</p>
@@ -391,7 +433,7 @@ function ProfileHeader({
         ) : null}
       </div>
       <div className="min-w-0 flex-1">
-        <h1 className="font-display text-4xl font-bold">{name}</h1>
+        <h1 className="break-words font-display text-3xl font-bold sm:text-4xl">{name}</h1>
         {mine ? (
           <div className="mt-4 max-w-md">
             <FieldLabel htmlFor="profile-bio">Description</FieldLabel>

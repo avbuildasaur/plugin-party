@@ -95,6 +95,11 @@
   }
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 .nav-link {
   font-family: var(--font-edge);
   transition:

@@ -100,6 +100,8 @@ create table if not exists public.gas (
   created_at timestamptz not null default now(),
   primary key (post_kind, post_id, voter_id)
 );
+-- Super fires reuse this table. post_id "super:<id>" is 10 gas for the author.
+-- post_id "supercast:<id>" is 2 gas for the person who spent the daily super fire.
 
 alter table public.profiles enable row level security;
 alter table public.plugins enable row level security;

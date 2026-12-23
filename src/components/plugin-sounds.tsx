@@ -116,13 +116,23 @@ function UtilityUse({
     scrollToPost(highlight);
   }, [highlight, notes.length, guides.length, clips.length]);
 
-  const postNote = () => {
-    addPluginNote(pluginId, note);
+  const postNote = async () => {
+    setError(null);
+    const message = await addPluginNote(pluginId, note);
+    if (message) {
+      setError(message);
+      return;
+    }
     setNote("");
   };
 
-  const postGuide = () => {
-    addPluginGuide(pluginId, guideTitle, guideBody);
+  const postGuide = async () => {
+    setError(null);
+    const message = await addPluginGuide(pluginId, guideTitle, guideBody);
+    if (message) {
+      setError(message);
+      return;
+    }
     setGuideTitle("");
     setGuideBody("");
   };
@@ -178,7 +188,9 @@ function UtilityUse({
       <section className="border-2 border-line bg-surface p-5">
         <h2 className="font-display text-2xl font-bold">Notes</h2>
         <p className="mt-2 text-sm text-muted">
-          A short take on {pluginName}: what you like, what you don't, and how it feels in a session.
+          A short take on {pluginName}: what you like, what you don't, and how it feels in a session. The small flame
+          is gas up. The larger teal flame is a super fire, once a day, for the best thing you saw. They get 10 gas.
+          You get 2.
         </p>
         {user ? (
           <form

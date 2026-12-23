@@ -1,7 +1,5 @@
 # Plugin Party
 
-![Plugin Party](github/social-preview.jpg)
-
 **Live:** [https://pluginparty.grok.me/](https://pluginparty.grok.me/)
 
 **Discover plugins through your producer network.**

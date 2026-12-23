@@ -72,6 +72,7 @@ Every plugin has a maker, price type (free / paid / free tier), DAW compatibilit
 - Zustand for local ranking, posts, and votes
 - Supabase for auth, database, and audio storage
 - Tailwind for the UI
+- Design tokens and rules in `docs/design-system.md`.
 
 Built for people who spend more time in a DAW than in a terminal.
 

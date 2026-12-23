@@ -17,6 +17,26 @@
   --color-tan: #d9c4a4;
   --color-violet: #b7a4d8;
   --color-indigo: #717dce;
+
+  --radius-none: 0px;
+  --border-width-strong: 2px;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.25rem;
+  --text-5xl: 3rem;
+
+  --tracking-label: 0.16em;
+  --tracking-tight: -0.03em;
+
+  --duration-fast: 120ms;
+  --duration-base: 160ms;
+  --duration-slow: 280ms;
 }
 
 @utility shard {

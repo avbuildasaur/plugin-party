@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { Shell } from "@/components/shell";
 import { GhostButton, PluginArt, PrimaryButton, TextInput, cn } from "@/components/ui";
 import { hasStarted, markStarted, savePending } from "@/lib/start";
+import { upsertProfile } from "@/lib/remote";
 import { currentUser, useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { CATEGORIES } from "@/lib/types";
@@ -59,7 +60,9 @@ function StartPage() {
     setPicked((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   }
 
-  function continueToNote() {
+  async function continueToNote() {
+    const me = useParty.getState().users.find((item) => item.id === account!.id);
+    await upsertProfile({ id: account!.id, name: me?.name || "You", email: account!.email ?? "" });
     const result = placeOnBoard(picked);
     const followed = useParty.getState().users.find((item) => item.id === account!.id)?.followedPlugins ?? [];
     for (const id of picked) {
@@ -124,7 +127,7 @@ function StartPage() {
               })}
             </ul>
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <PrimaryButton type="button" disabled={picked.length < 1} onClick={continueToNote}>
+              <PrimaryButton type="button" disabled={picked.length < 1} onClick={() => void continueToNote()}>
                 Continue
               </PrimaryButton>
               <GhostButton

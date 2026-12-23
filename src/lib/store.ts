@@ -4,7 +4,7 @@ import { commitInsertion, touchStreak } from "./ranking";
 import { rankingVoteId } from "./social";
 import { CATALOG } from "./catalog";
 import { seedFeed } from "./seed";
-import { blankRankings, type Category, type Daw, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type PriceFilter, type PriceType, type User, type Vote } from "./types";
+import { blankRankings, CATEGORIES, type Category, type Daw, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type PriceFilter, type PriceType, type User, type Vote } from "./types";
 import {
   isAccountId,
   removeFriendship,
@@ -27,6 +27,22 @@ import {
   ensureCatalog,
   fetchParty,
 } from "./remote";
+
+let refreshTicket = 0;
+
+function mergeRankings(server: User, local: User): { user: User; dirty: Category[] } {
+  const rankings = { ...server.rankings };
+  const dirty: Category[] = [];
+  for (const category of CATEGORIES) {
+    const serverIds = new Set((server.rankings[category] ?? []).map((entry) => entry.pluginId));
+    const extra = (local.rankings[category] ?? []).filter((entry) => !serverIds.has(entry.pluginId));
+    if (!extra.length) continue;
+    rankings[category] = [...(server.rankings[category] ?? []), ...extra];
+    dirty.push(category);
+  }
+  const followedPlugins = [...new Set([...(server.followedPlugins ?? []), ...(local.followedPlugins ?? [])])];
+  return { user: { ...server, rankings, followedPlugins }, dirty };
+}
 
 export interface NewPluginInput {
   name: string;
@@ -139,21 +155,26 @@ export const useParty = create<PartyState>()(
         });
       },
       refreshFromServer: async (profile) => {
+        const ticket = ++refreshTicket;
         if (profile && isAccountId(profile.id)) {
           await upsertProfile(profile);
+          if (ticket !== refreshTicket) return;
           if (profile.solanaAddress) await saveSolanaAddress(profile.id, profile.solanaAddress);
+          if (ticket !== refreshTicket) return;
           await ensureCatalog(profile.id);
+          if (ticket !== refreshTicket) return;
         }
         const snap = await fetchParty();
-        if (!snap) return;
+        if (!snap || ticket !== refreshTicket) return;
         const signedInId = profile && isAccountId(profile.id) ? profile.id : null;
         const signedInName = profile?.name.trim() && profile.name.trim() !== "You" ? profile.name.trim() : "";
         let users = snap.users;
+        const prior = get();
+        const localUser = signedInId ? prior.users.find((person) => person.id === signedInId) : undefined;
         if (signedInId && !users.some((person) => person.id === signedInId)) {
-          const local = get().users.find((person) => person.id === signedInId);
           users = [
             ...users,
-            local ?? {
+            localUser ?? {
               id: signedInId,
               name: signedInName || "You",
               email: profile?.email ?? "",
@@ -163,6 +184,18 @@ export const useParty = create<PartyState>()(
               followedPlugins: [],
             },
           ];
+        }
+        let dirtyCategories: Category[] = [];
+        let newFollows: string[] = [];
+        if (signedInId && localUser) {
+          const serverUser = users.find((person) => person.id === signedInId);
+          if (serverUser) {
+            const merged = mergeRankings(serverUser, localUser);
+            dirtyCategories = merged.dirty;
+            const serverFollows = new Set(serverUser.followedPlugins ?? []);
+            newFollows = (localUser.followedPlugins ?? []).filter((id) => !serverFollows.has(id));
+            users = users.map((person) => (person.id === signedInId ? merged.user : person));
+          }
         }
         if (signedInId && signedInName) {
           users = users.map((person) =>
@@ -179,18 +212,65 @@ export const useParty = create<PartyState>()(
         for (const plugin of CATALOG) {
           if (!plugins.has(plugin.id)) plugins.set(plugin.id, plugin);
         }
-        const preferred = signedInId ?? get().currentUserId;
+        const noteIds = new Set(snap.notes.map((note) => note.id));
+        const extraNotes = (prior.pluginNotes ?? []).filter(
+          (note) => Boolean(signedInId) && note.userId === signedInId && !noteIds.has(note.id),
+        );
+        const guideIds = new Set(snap.guides.map((guide) => guide.id));
+        const extraGuides = (prior.pluginGuides ?? []).filter(
+          (guide) => Boolean(signedInId) && guide.userId === signedInId && !guideIds.has(guide.id),
+        );
+        const clipIds = new Set(snap.clips.map((clip) => clip.id));
+        const extraClips = (prior.pluginClips ?? []).filter(
+          (clip) => Boolean(signedInId) && clip.userId === signedInId && !clipIds.has(clip.id),
+        );
+        const voteIds = new Set(snap.votes.map((vote) => `${vote.postId}:${vote.voterId}`));
+        const extraVotes = (prior.votes ?? []).filter(
+          (vote) => Boolean(signedInId) && vote.voterId === signedInId && !voteIds.has(`${vote.postId}:${vote.voterId}`),
+        );
+        const preferred = signedInId ?? prior.currentUserId;
+        if (ticket !== refreshTicket) return;
         set({
           plugins: [...plugins.values()],
           users,
           feed: snap.feed,
-          pluginNotes: snap.notes,
-          pluginGuides: snap.guides,
-          pluginClips: snap.clips,
-          votes: snap.votes,
+          pluginNotes: [...extraNotes, ...snap.notes],
+          pluginGuides: [...extraGuides, ...snap.guides],
+          pluginClips: [...extraClips, ...snap.clips],
+          votes: [...extraVotes, ...snap.votes],
           chains: snap.chains,
           currentUserId: users.some((person) => person.id === preferred) ? preferred : signedInId ?? "",
         });
+        if (!signedInId || ticket !== refreshTicket) return;
+        const me = get().users.find((person) => person.id === signedInId);
+        for (const category of dirtyCategories) {
+          if (me) await saveCategory(signedInId, category, me.rankings[category] ?? []);
+        }
+        for (const note of extraNotes) await saveNote(note);
+        for (const guide of extraGuides) await saveGuide(guide);
+        for (const clip of extraClips) await saveClipRow(clip);
+        for (const vote of extraVotes) {
+          await saveGas({
+            postId: vote.postId,
+            kind: vote.kind,
+            authorId: vote.authorId,
+            voterId: vote.voterId,
+            createdAt: vote.createdAt,
+          });
+        }
+        for (const pluginId of newFollows) await saveFollow(signedInId, pluginId, true);
+        if (ticket !== refreshTicket) return;
+        const ranked = new Set(
+          CATEGORIES.flatMap((category) => (me?.rankings[category] ?? []).map((entry) => entry.pluginId)),
+        );
+        const missing = [
+          ...new Set(
+            get()
+              .pluginNotes.filter((note) => note.userId === signedInId)
+              .map((note) => note.pluginId),
+          ),
+        ].filter((id) => !ranked.has(id));
+        if (missing.length) get().placeOnBoard(missing);
       },
       setActiveCategory: (category) => set({ activeCategory: category }),
       setPriceFilter: (filter) => set({ priceFilter: filter }),

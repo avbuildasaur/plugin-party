@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { AddDialog } from "@/components/add-dialog";
@@ -31,12 +31,30 @@ function BoardPage() {
   const priceFilter = useParty((state) => state.priceFilter);
   const setActiveCategory = useParty((state) => state.setActiveCategory);
   const setPriceFilter = useParty((state) => state.setPriceFilter);
+  const placeOnBoard = useParty((state) => state.placeOnBoard);
+  const choseCategory = useRef(false);
   const rows = standings(user, plugins, category, priceFilter);
   const names = new Map(plugins.map((plugin) => [plugin.id, plugin.name]));
   const rankedCount = CATEGORIES.reduce((sum, item) => sum + (user.rankings[item]?.length ?? 0), 0);
   const notes = useParty((state) => state.pluginNotes ?? []);
   const displayName = sessionLabel(account, session?.access_token, user.id === account?.id ? user.name : "");
   const title = displayName ? `${displayName}'s Plugins` : "My Plugins";
+
+  useEffect(() => {
+    if (!account || user.id !== account.id) return;
+    const ranked = new Set(CATEGORIES.flatMap((item) => (user.rankings[item] ?? []).map((entry) => entry.pluginId)));
+    const missing = [
+      ...new Set(notes.filter((item) => item.userId === user.id && !ranked.has(item.pluginId)).map((item) => item.pluginId)),
+    ];
+    if (missing.length) placeOnBoard(missing);
+  }, [account, user, notes, placeOnBoard]);
+
+  useEffect(() => {
+    if (choseCategory.current) return;
+    if ((user.rankings[category]?.length ?? 0) > 0) return;
+    const next = CATEGORIES.find((item) => (user.rankings[item]?.length ?? 0) > 0);
+    if (next) setActiveCategory(next);
+  }, [user, category, setActiveCategory]);
 
   if (loading) {
     return (
@@ -94,7 +112,10 @@ function BoardPage() {
               label={CATEGORY_LABEL[item]}
               count={user.rankings[item].length}
               active={item === category}
-              onClick={() => setActiveCategory(item)}
+              onClick={() => {
+                choseCategory.current = true;
+                setActiveCategory(item);
+              }}
             />
           ))}
         </div>

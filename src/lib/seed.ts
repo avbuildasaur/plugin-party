@@ -1,5 +1,4 @@
 import type { Category, Daw, FeedItem, Plugin, PriceType, User } from "./types";
-import { blankRankings } from "./types";
 
 function plugin(
   id: string,
@@ -331,21 +330,6 @@ export const seedPlugins: Plugin[] = [
   ]),
 ];
 
-function blankUser(id: string, name: string, email: string, friend: string): User {
-  return {
-    id,
-    name,
-    email,
-    friends: [friend],
-    followedPlugins: [],
-    streak: { current: 0, longest: 0, lastDate: null },
-    rankings: blankRankings(),
-  };
-}
-
-export const seedUsers: User[] = [
-  blankUser("ankit", "Ankit", "ankit@plugin.party", "alexis"),
-  blankUser("alexis", "Alexis", "alexis@plugin.party", "ankit"),
-];
+export const seedUsers: User[] = [];
 
 export const seedFeed: FeedItem[] = [];

@@ -1,3 +1,4 @@
+import { isMockAccount } from "./mock-accounts";
 import { CATALOG } from "./catalog";
 import { usableName } from "./account-name";
 import { isSolanaAddress } from "./solana";
@@ -179,6 +180,13 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
     users.get(row.user_id)?.followedPlugins?.push(row.plugin_id);
   }
 
+  for (const id of [...users.keys()]) {
+    if (isMockAccount(id)) users.delete(id);
+  }
+  for (const user of users.values()) {
+    user.friends = user.friends.filter((id) => users.has(id));
+  }
+
   const notes: PluginNote[] = ((notesRes.data ?? []) as { id: string; user_id: string; plugin_id: string; body: string; created_at: string }[])
     .map((row) => ({
       id: row.id,
@@ -187,7 +195,8 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       body: row.body,
       createdAt: stamp(row.created_at),
     }))
-    .sort((a, b) => b.createdAt - a.createdAt);
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .filter((post) => users.has(post.userId));
 
   const guides: PluginGuide[] = ((guidesRes.data ?? []) as { id: string; user_id: string; plugin_id: string; title: string; body: string; created_at: string }[])
     .map((row) => ({
@@ -198,7 +207,8 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       body: row.body,
       createdAt: stamp(row.created_at),
     }))
-    .sort((a, b) => b.createdAt - a.createdAt);
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .filter((post) => users.has(post.userId));
 
   const clips: PluginClipPost[] = ((clipsRes.data ?? []) as { id: string; user_id: string; plugin_id: string; title: string; storage_path: string; created_at: string }[])
     .map((row) => ({
@@ -209,17 +219,18 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       storagePath: row.storage_path,
       createdAt: stamp(row.created_at),
     }))
-    .sort((a, b) => b.createdAt - a.createdAt);
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .filter((post) => users.has(post.userId));
 
-  const votes: Vote[] = ((gasRes.data ?? []) as { post_kind: PostKind; post_id: string; author_id: string; voter_id: string; created_at: string }[]).map(
-    (row) => ({
+  const votes: Vote[] = ((gasRes.data ?? []) as { post_kind: PostKind; post_id: string; author_id: string; voter_id: string; created_at: string }[])
+    .map((row) => ({
       postId: row.post_id,
       kind: row.post_kind,
       authorId: row.author_id,
       voterId: row.voter_id,
       createdAt: stamp(row.created_at),
-    }),
-  );
+    }))
+    .filter((vote) => users.has(vote.authorId) && users.has(vote.voterId));
 
   const feed: FeedItem[] = [];
   for (const user of users.values()) {
@@ -245,7 +256,8 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
         slot: row.slot,
         title: row.title ?? "",
         pluginIds: Array.isArray(row.plugin_ids) ? row.plugin_ids : [],
-      }));
+      }))
+    .filter((chain) => users.has(chain.userId));
 
   return {
     plugins,

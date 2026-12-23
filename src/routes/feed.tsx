@@ -5,6 +5,7 @@ import { Avatar, cn } from "@/components/ui";
 import { formatStamp, friendFeed, leaderboard } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
+import { isMockAccount } from "@/lib/mock-accounts";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { CATEGORIES, CATEGORY_LABEL } from "@/lib/types";
 
@@ -116,7 +117,7 @@ function FeedPage() {
       .order("created_at", { ascending: false })
       .limit(40)
       .then(({ data }) => {
-        if (!cancelled) setSounds((data as SoundRow[]) ?? []);
+        if (!cancelled) setSounds(((data as SoundRow[]) ?? []).filter((row) => !isMockAccount(row.user_id)));
       });
     return () => {
       cancelled = true;

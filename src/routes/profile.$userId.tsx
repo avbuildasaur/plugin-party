@@ -7,6 +7,7 @@ import { uploadAvatar } from "@/lib/remote";
 import { contributorPoints, totalRanked } from "@/lib/social";
 import { useParty } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
+import { isMockAccount } from "@/lib/mock-accounts";
 import { CATEGORIES, CATEGORY_LABEL, type PluginChain, type RankEntry, type User } from "@/lib/types";
 
 export const Route = createFileRoute("/profile/$userId")({
@@ -65,6 +66,10 @@ function ProfilePage() {
   const [soundCount, setSoundCount] = useState(0);
 
   useEffect(() => {
+    if (isMockAccount(userId)) {
+      setSoundCount(0);
+      return;
+    }
     let cancel = false;
     void supabase
       .from("sounds")

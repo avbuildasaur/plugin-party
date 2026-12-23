@@ -6,6 +6,7 @@ import { ThemedAudio } from "@/components/themed-audio";
 import { cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
 import { UpvoteButton } from "@/components/upvote";
 import { useParty } from "@/lib/store";
+import { isMockAccount } from "@/lib/mock-accounts";
 import type { Category } from "@/lib/types";
 import { clipDuration, listUtilityClips, saveUtilityClip, utilityClipUrl, type UtilityClip } from "@/lib/utility-clips";
 import { clipPublicUrl, isAccountId, uploadClipFile } from "@/lib/remote";
@@ -46,9 +47,7 @@ export function PluginSounds({
 function displayName(users: { id: string; name: string }[], id: string) {
   const known = users.find((person) => person.id === id);
   if (known) return known.name;
-  if (id === "dev-ankit") return "Ankit";
-  if (id === "dev-alexis") return "Alexis";
-  return id;
+  return "Someone";
 }
 
 function scrollToPost(id: string) {
@@ -358,7 +357,8 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
       const rows = (data ?? [])
         .map((row: { sounds: Sound | Sound[] | null }) => row.sounds)
         .flat()
-        .filter(Boolean) as Sound[];
+        .filter(Boolean)
+        .filter((sound) => !isMockAccount((sound as Sound).user_id)) as Sound[];
       setSounds(rows);
     }
     setLoading(false);

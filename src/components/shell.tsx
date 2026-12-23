@@ -4,7 +4,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { AudioLines, Flame, LayoutGrid, Music2, Search, Trophy, Users } from "lucide-react";
 import { currentUser, useParty } from "@/lib/store";
 import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
-import { accountLabel, usableName, usernameError } from "@/lib/account-name";
+import { accountAvatar, sessionLabel, signInMethodLabel, usernameError } from "@/lib/account-name";
 import { solanaAddressFromAccount } from "@/lib/solana";
 import { Avatar, cn, PrimaryButton, TextInput } from "./ui";
 
@@ -77,11 +77,7 @@ function Wordmark({ to }: { to: "/" | "/browse" }) {
   );
 }
 
-function stringField(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function AccountMenu({ avatar, name }: { avatar: string; name: string }) {
+function AccountMenu({ avatar, name, method }: { avatar: string; name: string; method: string }) {
   const user = useParty(currentUser);
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -118,6 +114,7 @@ function AccountMenu({ avatar, name }: { avatar: string; name: string }) {
               My Profile
             </Link>
           ) : null}
+          {method ? <p className="mt-3 text-xs text-muted">Signed in with {method}</p> : null}
           <button
             type="button"
             onClick={() => void signOut()}
@@ -178,21 +175,21 @@ export function Shell({ children }: { children: ReactNode }) {
   const adoptAccount = useParty((state) => state.adoptAccount);
   const refreshFromServer = useParty((state) => state.refreshFromServer);
   const setDisplayName = useParty((state) => state.setDisplayName);
-  const { user: account, loading } = useSupabaseAuth();
+  const { user: account, session, loading } = useSupabaseAuth();
   const signedIn = !loading && Boolean(account);
   const nav = signedIn ? NAV : GUEST_NAV;
   const home = signedIn ? "/" : "/browse";
-  const meta = account?.user_metadata ?? {};
-  const avatarUrl = stringField(meta.avatar_url) || stringField(meta.picture);
-  const fromAuth = usableName(accountLabel(account));
-  const fromProfile = account && user.id === account.id ? usableName(user.name) : "";
-  const label = fromAuth || fromProfile;
-  const needsName = Boolean(account) && !fromAuth && !fromProfile;
+  const token = session?.access_token;
+  const avatarUrl = accountAvatar(account, token);
+  const fromProfile = account && user.id === account.id ? user.name : "";
+  const label = sessionLabel(account, token, fromProfile);
+  const method = signInMethodLabel(account, token);
+  const needsName = Boolean(account) && !label;
 
   useLayoutEffect(() => {
     if (loading) return;
     if (account) {
-      const name = fromAuth || fromProfile;
+      const name = label;
       const profile = {
         id: account.id,
         name,
@@ -204,7 +201,7 @@ export function Shell({ children }: { children: ReactNode }) {
       return;
     }
     void refreshFromServer(null);
-  }, [loading, account, adoptAccount, refreshFromServer, fromAuth, fromProfile, user.id, meta.global_name, meta.full_name, meta.name, meta.preferred_username, meta.username]);
+  }, [loading, account, adoptAccount, refreshFromServer, label, user.id]);
 
   return (
     <div className="min-h-dvh bg-bg text-fg">
@@ -228,7 +225,7 @@ export function Shell({ children }: { children: ReactNode }) {
               {signedIn ? (
                 <>
                   <p className="min-w-0 truncate text-xs text-muted">{label ? `Signed in as ${label}` : "Signed in"}</p>
-                  <AccountMenu avatar={user.avatarUrl || avatarUrl} name={label || "You"} />
+                  <AccountMenu avatar={user.avatarUrl || avatarUrl} name={label || "You"} method={method} />
                 </>
               ) : (
                 <Link

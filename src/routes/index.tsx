@@ -7,7 +7,7 @@ import { CategoryButton, MakerLink, Pill, PluginArt, PluginBlurb, PrimaryButton,
 import { explainRanking } from "@/lib/ranking";
 import { standings } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
-import { accountDisplayName } from "@/lib/account-name";
+import { sessionLabel } from "@/lib/account-name";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { hasStarted, readPending } from "@/lib/start";
 import { CATEGORIES, CATEGORY_LABEL, type PriceFilter } from "@/lib/types";
@@ -23,7 +23,7 @@ const FILTERS: { id: PriceFilter; label: string }[] = [
 ];
 
 function BoardPage() {
-  const { user: account, loading } = useSupabaseAuth();
+  const { user: account, session, loading } = useSupabaseAuth();
   const [adding, setAdding] = useState(false);
   const user = useParty(currentUser);
   const plugins = useParty((state) => state.plugins);
@@ -35,7 +35,7 @@ function BoardPage() {
   const names = new Map(plugins.map((plugin) => [plugin.id, plugin.name]));
   const rankedCount = CATEGORIES.reduce((sum, item) => sum + (user.rankings[item]?.length ?? 0), 0);
   const notes = useParty((state) => state.pluginNotes ?? []);
-  const displayName = accountDisplayName(account) || (user.name && user.name !== "You" ? user.name : "");
+  const displayName = sessionLabel(account, session?.access_token, user.id === account?.id ? user.name : "");
   const title = displayName ? `${displayName}'s Plugins` : "My Plugins";
 
   if (loading) {

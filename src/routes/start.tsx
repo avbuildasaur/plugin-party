@@ -56,11 +56,7 @@ function StartPage() {
   if (already && step === "pick") return <Navigate to="/" replace />;
 
   function toggle(id: string) {
-    setPicked((current) => {
-      if (current.includes(id)) return current.filter((item) => item !== id);
-      if (current.length >= 3) return current;
-      return [...current, id];
-    });
+    setPicked((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   }
 
   function continueToNote() {
@@ -92,9 +88,9 @@ function StartPage() {
         {step === "pick" ? (
           <>
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Start</p>
-            <h1 className="font-display text-4xl font-bold tracking-tight">Pick 3 plugins you already use</h1>
+            <h1 className="font-display text-4xl font-bold tracking-tight">Pick plugins you already use</h1>
             <p className="mt-2 text-sm text-muted">
-              The first one in a category lands at #1. If two are in the same category, you'll rank the second one.
+              One is enough, and more than three is fine. The first one in a category lands at #1. Another in that same category waits until you rank it.
             </p>
             <TextInput
               value={query}
@@ -128,7 +124,7 @@ function StartPage() {
               })}
             </ul>
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <PrimaryButton type="button" disabled={picked.length < 3} onClick={continueToNote}>
+              <PrimaryButton type="button" disabled={picked.length < 1} onClick={continueToNote}>
                 Continue
               </PrimaryButton>
               <GhostButton
@@ -140,7 +136,7 @@ function StartPage() {
               >
                 Skip for now
               </GhostButton>
-              <p className="text-sm text-muted">{picked.length} of 3</p>
+              <p className="text-sm text-muted">{picked.length === 1 ? "1 selected" : `${picked.length} selected`}</p>
             </div>
           </>
         ) : null}

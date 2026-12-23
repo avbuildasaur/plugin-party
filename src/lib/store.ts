@@ -166,7 +166,7 @@ export const useParty = create<PartyState>()(
         }
         if (signedInId && signedInName) {
           users = users.map((person) =>
-            person.id === signedInId && (!person.name || person.name === "You") ? { ...person, name: signedInName } : person,
+            person.id === signedInId && person.name !== signedInName ? { ...person, name: signedInName } : person,
           );
         }
         if (signedInId && profile?.solanaAddress) {

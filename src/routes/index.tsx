@@ -9,7 +9,6 @@ import { standings } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
 import { sessionLabel } from "@/lib/account-name";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
-import { hasStarted, readPending } from "@/lib/start";
 import { CATEGORIES, CATEGORY_LABEL, type PriceFilter } from "@/lib/types";
 
 export const Route = createFileRoute("/")({
@@ -65,10 +64,10 @@ function BoardPage() {
   }
 
   if (!account) return <Navigate to="/browse" replace />;
-  const started = hasStarted(account.id) || rankedCount > 0 || notes.some((item) => item.userId === user.id);
+  const started = rankedCount > 0 || notes.some((item) => item.userId === user.id);
   if (!started) return <Navigate to="/start" replace />;
   const rankedIds = new Set(CATEGORIES.flatMap((item) => (user.rankings[item] ?? []).map((entry) => entry.pluginId)));
-  const stillToRank = readPending(account.id).filter((id) => !rankedIds.has(id));
+  const stillToRank = (user.followedPlugins ?? []).filter((id) => !rankedIds.has(id));
 
   if (rankedCount === 0) {
     return (

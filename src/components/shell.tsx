@@ -1,7 +1,7 @@
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { AudioLines, Flame, LayoutGrid, Music2, Search, Trophy, Users } from "lucide-react";
+import { AudioLines, Flame, LayoutGrid, Medal, Music2, Search, Trophy, Users } from "lucide-react";
 import { currentUser, useParty } from "@/lib/store";
 import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
 import { accountAvatar, sessionLabel, signInMethodLabel, usernameError } from "@/lib/account-name";
@@ -14,11 +14,12 @@ const NAV = [
   { to: "/feed", label: "Feed", short: "Feed", icon: AudioLines, exact: false },
   { to: "/friends", label: "Friends", short: "Friends", icon: Users, exact: false },
   { to: "/leaderboard", label: "Top Contributors", short: "Top", icon: Trophy, exact: false },
+  { to: "/early", label: "Early Adopters", short: "Early", icon: Medal, exact: false },
   { to: "/streaks", label: "Streaks", short: "Streak", icon: Flame, exact: false },
   { to: "/about", label: "About", short: "About", icon: Music2, exact: false },
 ] as const;
 
-const GUEST_NAV = NAV.filter((item) => item.to === "/browse" || item.to === "/feed" || item.to === "/leaderboard" || item.to === "/about");
+const GUEST_NAV = NAV.filter((item) => item.to === "/browse" || item.to === "/feed" || item.to === "/leaderboard" || item.to === "/early" || item.to === "/about");
 
 function UsernamePrompt({ onSave }: { onSave: (name: string) => Promise<string | null> }) {
   const [value, setValue] = useState("");

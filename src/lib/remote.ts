@@ -11,6 +11,23 @@ export function isAccountId(id: string): boolean {
   return ACCOUNT_ID.test(id);
 }
 
+const JOIN_MARK = /^\[joined:(\d{10,})\]\n?/;
+
+/** Sign-in time is stored on the profile because that table has no created_at column. */
+export function readJoin(bio: string | null | undefined): { joinedAt?: number; bio: string } {
+  const text = bio ?? "";
+  const match = JOIN_MARK.exec(text);
+  if (!match) return { bio: text };
+  const joinedAt = Number(match[1]);
+  return { joinedAt: Number.isFinite(joinedAt) ? joinedAt : undefined, bio: text.slice(match[0].length) };
+}
+
+function stampJoin(bio: string | null | undefined, now = Date.now()): string {
+  const parsed = readJoin(bio);
+  if (parsed.joinedAt) return bio ?? "";
+  return `[joined:${now}]\n${parsed.bio}`;
+}
+
 export function clipPublicUrl(path: string): string {
   const { data } = supabase.storage.from("clips").getPublicUrl(path);
   return data.publicUrl;
@@ -29,6 +46,7 @@ type ProfileRow = {
   bio?: string | null;
   link?: string | null;
   avatar_url?: string | null;
+  created_at?: string | null;
 };
 
 type PluginRow = {
@@ -63,6 +81,7 @@ export type PartySnapshot = {
   feed: FeedItem[];
   chains: PluginChain[];
   profilesMissing?: boolean;
+  notesLoaded?: boolean;
 };
 
 function stamp(value: string): number {
@@ -82,6 +101,7 @@ const PROFILE_COLUMNS = [
   "bio",
   "link",
   "avatar_url",
+  "created_at",
 ];
 
 async function loadProfiles() {
@@ -148,10 +168,11 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
         friends: [],
         followedPlugins: [],
         behindTheScenes: row.behind_the_scenes,
-        bio: row.bio ?? "",
+        bio: readJoin(row.bio).bio,
         link: row.link ?? "",
         avatarUrl: row.avatar_url ?? undefined,
         solanaAddress: isSolanaAddress(row.solana_address) ? row.solana_address?.trim() : undefined,
+        joinedAt: readJoin(row.bio).joinedAt,
       });
     }
   }
@@ -287,6 +308,20 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
     ensureUser(vote.voterId);
   }
 
+  const seen = (id: string, time: number) => {
+    const user = users.get(id);
+    if (!user || !Number.isFinite(time)) return;
+    if (user.joinedAt == null || time < user.joinedAt) user.joinedAt = time;
+  };
+  for (const user of users.values()) {
+    for (const category of CATEGORIES) {
+      for (const entry of user.rankings[category]) seen(user.id, entry.rankedAt);
+    }
+  }
+  for (const post of notes) seen(post.userId, post.createdAt);
+  for (const post of guides) seen(post.userId, post.createdAt);
+  for (const post of clips) seen(post.userId, post.createdAt);
+
   return {
     plugins,
     users: [...users.values()],
@@ -297,6 +332,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
     feed: feed.slice(0, 80),
     chains,
     profilesMissing: Boolean(profilesRes.error),
+    notesLoaded: !notesRes.error,
   };
 }
 
@@ -305,14 +341,18 @@ export async function saveProfileDetails(
   details: { bio: string; link: string; avatarUrl?: string },
 ): Promise<string | null> {
   if (!isAccountId(userId)) return null;
+  const existing = await supabase.from("profiles").select("bio").eq("id", userId).maybeSingle();
+  const parsed = readJoin(existing.data?.bio);
+  const bio = parsed.joinedAt ? `[joined:${parsed.joinedAt}]\n${details.bio}` : details.bio;
   const { error } = await supabase
     .from("profiles")
     .update({
-      bio: details.bio,
+      bio,
       link: details.link,
       ...(details.avatarUrl ? { avatar_url: details.avatarUrl } : {}),
     })
-    .eq("id", userId);
+    .eq("id", userId)
+    .select("id");
   return error?.message ?? null;
 }
 
@@ -353,34 +393,81 @@ export async function ensureCatalog(userId: string): Promise<void> {
   }
 }
 
-export async function upsertProfile(profile: { id: string; name: string; email: string }): Promise<string | null> {
-  if (!isAccountId(profile.id)) return "Sign in again.";
-  const incoming = usableName(profile.name);
-  let name = incoming;
-  if (!name) {
-    const { data } = await supabase.from("profiles").select("name").eq("id", profile.id).maybeSingle();
-    name = usableName(data?.name) || "You";
+const STALE_SIGN_IN = "That sign-in was removed. Sign in again, then pick your plugins.";
+
+async function forgetStaleSignIn(): Promise<void> {
+  try {
+    sessionStorage.setItem("plugin-party-auth-notice", STALE_SIGN_IN);
+  } catch {
+    // Storage can be blocked. Signing out still sends them to the sign-in screen.
   }
-  const { error } = await supabase.from("profiles").upsert(
-    { id: profile.id, name, email: profile.email },
-    { onConflict: "id" },
-  );
-  return error?.message ?? null;
+  await supabase.auth.signOut();
 }
 
-async function writeProfileName(userId: string, clean: string, email: string, includeUsername: boolean): Promise<string | null> {
-  const patch = includeUsername ? { name: clean, username: clean, email } : { name: clean, email };
+async function liveAccountId(): Promise<{ id: string } | { error: string }> {
+  const { data, error } = await supabase.auth.getUser();
+  if (data.user && isAccountId(data.user.id)) return { id: data.user.id };
+  const status = error && "status" in error ? Number((error as { status?: number }).status) : 0;
+  if (status === 401 || status === 403 || status === 404) {
+    await forgetStaleSignIn();
+    return { error: STALE_SIGN_IN };
+  }
+  return { error: "Sign in again." };
+}
+
+async function putProfile(row: { id: string; name: string; bio?: string; email?: string }): Promise<string | null> {
+  const { error } = await supabase.from("profiles").upsert(row, { onConflict: "id" }).select("id");
+  if (!error) return null;
+  if (/profiles_id_fkey|foreign key constraint/i.test(error.message)) {
+    await forgetStaleSignIn();
+    return STALE_SIGN_IN;
+  }
+  return error.message;
+}
+
+export async function upsertProfile(profile: { id: string; name: string; email: string }): Promise<string | null> {
+  const account = await liveAccountId();
+  if ("error" in account) return account.error;
+  const incoming = usableName(profile.name);
+  let name = incoming;
+  const existing = await supabase.from("profiles").select("name, bio").eq("id", account.id).maybeSingle();
+  if (!name) name = usableName(existing.data?.name) || "You";
+  const bio = stampJoin(existing.data?.bio);
+  const attempts = [
+    { id: account.id, name, bio },
+    { id: account.id, name },
+    { id: account.id, name, email: profile.email },
+  ];
+  let last = "Couldn't save your profile.";
+  for (const row of attempts) {
+    const saved = await putProfile(row);
+    if (!saved) return null;
+    if (saved === STALE_SIGN_IN) return saved;
+    last = saved;
+    if (!/column|schema cache|permission denied|null value|email/i.test(saved)) return saved;
+  }
+  return last;
+}
+
+async function writeProfileName(userId: string, clean: string, includeUsername: boolean): Promise<string | null> {
+  const patch = includeUsername ? { name: clean, username: clean } : { name: clean };
   const updated = await supabase.from("profiles").update(patch).eq("id", userId).select("id");
   if (!updated.error && (updated.data?.length ?? 0) > 0) return null;
   if (updated.error && includeUsername && /username/i.test(updated.error.message) && /column|schema cache/i.test(updated.error.message)) {
-    return writeProfileName(userId, clean, email, false);
+    return writeProfileName(userId, clean, false);
   }
   if (updated.error && !/permission denied/i.test(updated.error.message)) return updated.error.message;
 
-  const inserted = await supabase.from("profiles").insert({ id: userId, name: clean, email, ...(includeUsername ? { username: clean } : {}) }).select("id");
+  const inserted = await supabase
+    .from("profiles")
+    .insert({ id: userId, name: clean, bio: stampJoin(""), ...(includeUsername ? { username: clean } : {}) })
+    .select("id");
   if (!inserted.error && (inserted.data?.length ?? 0) > 0) return null;
   if (inserted.error && includeUsername && /username/i.test(inserted.error.message) && /column|schema cache/i.test(inserted.error.message)) {
-    return writeProfileName(userId, clean, email, false);
+    return writeProfileName(userId, clean, false);
+  }
+  if (inserted.error && /permission denied/i.test(inserted.error.message) && includeUsername) {
+    return writeProfileName(userId, clean, false);
   }
   return inserted.error?.message ?? updated.error?.message ?? "Couldn't save your username.";
 }
@@ -390,7 +477,7 @@ export async function saveDisplayName(userId: string, name: string, email: strin
   if (!isAccountId(userId) || !clean) return "Pick a username.";
   const { data: sessionData } = await supabase.auth.getSession();
   if (!sessionData.session) return "Sign in again, then save your username.";
-  const writeError = await writeProfileName(userId, clean, email, true);
+  const writeError = await writeProfileName(userId, clean, true);
   if (writeError) return writeError;
   await supabase.auth.updateUser({
     data: { username: clean, preferred_username: clean, name: clean },
@@ -497,10 +584,7 @@ export async function saveStreak(userId: string, streak: User["streak"]): Promis
 
 export async function saveNote(note: PluginNote, profile?: { name: string; email: string }): Promise<string | null> {
   if (!isAccountId(note.userId)) return "Sign in again.";
-  if (profile) {
-    const profileError = await upsertProfile({ id: note.userId, name: profile.name, email: profile.email });
-    if (profileError) return profileError;
-  }
+  if (profile) await upsertProfile({ id: note.userId, name: profile.name, email: profile.email });
   const pluginError = await ensurePluginRow(note.pluginId, note.userId);
   if (pluginError) return pluginError;
   const row = {
@@ -519,10 +603,7 @@ export async function saveNote(note: PluginNote, profile?: { name: string; email
 
 export async function saveGuide(guide: PluginGuide, profile?: { name: string; email: string }): Promise<string | null> {
   if (!isAccountId(guide.userId)) return "Sign in again.";
-  if (profile) {
-    const profileError = await upsertProfile({ id: guide.userId, name: profile.name, email: profile.email });
-    if (profileError) return profileError;
-  }
+  if (profile) await upsertProfile({ id: guide.userId, name: profile.name, email: profile.email });
   const pluginError = await ensurePluginRow(guide.pluginId, guide.userId);
   if (pluginError) return pluginError;
   const row = {
@@ -588,6 +669,17 @@ export async function saveFriendship(userId: string, friendId: string): Promise<
 export async function removeFriendship(userId: string, friendId: string): Promise<void> {
   if (!isAccountId(userId)) return;
   await supabase.from("friendships").delete().or(`and(user_id.eq.${userId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${userId})`);
+}
+
+export async function savePickedPlugins(userId: string, pluginIds: string[]): Promise<string | null> {
+  if (!isAccountId(userId)) return "Sign in again.";
+  for (const pluginId of pluginIds) {
+    const pluginError = await ensurePluginRow(pluginId, userId);
+    if (pluginError) return pluginError;
+    const { error } = await supabase.from("follows").insert({ user_id: userId, plugin_id: pluginId });
+    if (error && !alreadyThere(error.message)) return error.message;
+  }
+  return null;
 }
 
 export async function saveFollow(userId: string, pluginId: string, following: boolean): Promise<void> {

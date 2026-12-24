@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 import { resolveEthereumWallet, resolveSolanaWallet, withTimeout } from './wallet-providers';
 import { saveSolanaAddress } from './remote';
 import { isSolanaAddress } from './solana';
+import { resolveDiscordAuthorize } from './discord-authorize';
 
 export function useSupabaseAuth() {
   const [session, setSession] = useState<Session | null>(null);
@@ -47,15 +48,62 @@ export async function signInWithMagicLink(email: string) {
   return { error };
 }
 
+function isPhone(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  if (/Android|iPhone|iPad|iPod/i.test(ua)) return true;
+  return navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua);
+}
+
+function openInstalledDiscord(discordUrl: string) {
+  const target = new URL(discordUrl);
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) {
+    const fallback = encodeURIComponent(discordUrl);
+    window.location.assign(
+      `intent://${target.host}${target.pathname}${target.search}#Intent;scheme=https;package=com.discord;S.browser_fallback_url=${fallback};end`,
+    );
+    return;
+  }
+  const appUrl = `discord://${target.host}${target.pathname}${target.search}`;
+  const started = Date.now();
+  const timer = window.setTimeout(() => {
+    if (document.visibilityState === 'visible' && Date.now() - started < 2500) {
+      window.location.assign(discordUrl);
+    }
+  }, 1400);
+  const cancel = () => window.clearTimeout(timer);
+  window.addEventListener('pagehide', cancel, { once: true });
+  window.addEventListener('blur', cancel, { once: true });
+  document.addEventListener('visibilitychange', cancel, { once: true });
+  window.location.assign(appUrl);
+}
+
 export async function signInWithDiscord() {
-  const { error } = await supabase.auth.signInWithOAuth({
+  const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'discord',
     options: {
       redirectTo: window.location.origin,
       scopes: 'identify email',
+      skipBrowserRedirect: true,
     },
   });
-  return { error };
+  if (error || !data.url) return { error: error ?? new Error("Discord sign-in didn't start.") };
+  if (!isPhone()) {
+    window.location.assign(data.url);
+    return { error: null };
+  }
+  try {
+    const resolved = await resolveDiscordAuthorize({ data: { url: data.url } });
+    if (resolved.url) {
+      openInstalledDiscord(resolved.url);
+      return { error: null };
+    }
+  } catch {
+    // The app handoff failed. The browser login below still works.
+  }
+  window.location.assign(data.url);
+  return { error: null };
 }
 
 const WEB3_STATEMENT = 'Sign in to Plugin Party. I accept the terms of service.';

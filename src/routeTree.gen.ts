@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as BrowseRouteImport } from './routes/browse'
+import { Route as EarlyRouteImport } from './routes/early'
 import { Route as FeedRouteImport } from './routes/feed'
 import { Route as FriendsRouteImport } from './routes/friends'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
@@ -35,6 +36,11 @@ const AboutRoute = AboutRouteImport.update({
 const BrowseRoute = BrowseRouteImport.update({
   id: '/browse',
   path: '/browse',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EarlyRoute = EarlyRouteImport.update({
+  id: '/early',
+  path: '/early',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FeedRoute = FeedRouteImport.update({
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/browse': typeof BrowseRoute
+  '/early': typeof EarlyRoute
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
   '/leaderboard': typeof LeaderboardRoute
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/browse': typeof BrowseRoute
+  '/early': typeof EarlyRoute
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
   '/leaderboard': typeof LeaderboardRoute
@@ -116,6 +124,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/browse': typeof BrowseRoute
+  '/early': typeof EarlyRoute
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
   '/leaderboard': typeof LeaderboardRoute
@@ -132,6 +141,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/browse'
+    | '/early'
     | '/feed'
     | '/friends'
     | '/leaderboard'
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/browse'
+    | '/early'
     | '/feed'
     | '/friends'
     | '/leaderboard'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/browse'
+    | '/early'
     | '/feed'
     | '/friends'
     | '/leaderboard'
@@ -175,6 +187,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   BrowseRoute: typeof BrowseRoute
+  EarlyRoute: typeof EarlyRoute
   FeedRoute: typeof FeedRoute
   FriendsRoute: typeof FriendsRoute
   LeaderboardRoute: typeof LeaderboardRoute
@@ -207,6 +220,13 @@ declare module '@tanstack/react-router' {
       path: '/browse'
       fullPath: '/browse'
       preLoaderRoute: typeof BrowseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/early': {
+      id: '/early'
+      path: '/early'
+      fullPath: '/early'
+      preLoaderRoute: typeof EarlyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/feed': {
@@ -279,6 +299,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   BrowseRoute: BrowseRoute,
+  EarlyRoute: EarlyRoute,
   FeedRoute: FeedRoute,
   FriendsRoute: FriendsRoute,
   LeaderboardRoute: LeaderboardRoute,

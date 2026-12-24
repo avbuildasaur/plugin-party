@@ -3,7 +3,8 @@ import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { Shell } from "@/components/shell";
 import { GhostButton, PluginArt, PrimaryButton, TextInput, cn } from "@/components/ui";
-import { hasStarted, markStarted, savePending } from "@/lib/start";
+import { markStarted, savePending } from "@/lib/start";
+import { savePickedPlugins, upsertProfile } from "@/lib/remote";
 import { currentUser, useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { CATEGORIES } from "@/lib/types";
@@ -32,7 +33,7 @@ function StartPage() {
 
   const ranked = CATEGORIES.some((category) => (user.rankings[category]?.length ?? 0) > 0);
   const wrote = notes.some((item) => item.userId === user.id);
-  const already = Boolean(account) && (hasStarted(account!.id) || ranked || wrote);
+  const already = Boolean(account) && (ranked || wrote);
 
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -66,12 +67,25 @@ function StartPage() {
     setSaving(true);
     setError("");
     const me = useParty.getState().users.find((item) => item.id === account.id);
-    useParty.getState().adoptAccount({ id: account.id, name: me?.name || "You", email: account.email ?? "" });
+    const name = me?.name || "You";
+    useParty.getState().adoptAccount({ id: account.id, name, email: account.email ?? "" });
+    const profileError = await upsertProfile({ id: account.id, name, email: account.email ?? "" });
+    if (profileError) {
+      setSaving(false);
+      setError(profileError);
+      return;
+    }
     const result = placeOnBoard(picked);
     const message = await result.saved;
     if (message) {
       setSaving(false);
       setError(message);
+      return;
+    }
+    const followError = await savePickedPlugins(account.id, picked);
+    if (followError) {
+      setSaving(false);
+      setError(followError);
       return;
     }
     const followed = useParty.getState().users.find((item) => item.id === account.id)?.followedPlugins ?? [];

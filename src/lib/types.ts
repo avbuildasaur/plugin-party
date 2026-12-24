@@ -65,6 +65,8 @@ export interface User {
   avatarUrl?: string;
   /** Solana address for producers who signed in with a Solana wallet. */
   solanaAddress?: string;
+  /** Earliest sign-in or post we can see for this producer. */
+  joinedAt?: number;
 }
 
 export interface PluginChain {

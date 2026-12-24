@@ -44,6 +44,15 @@ export function AuthGate() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [notice] = useState(() => {
+    try {
+      const text = sessionStorage.getItem("plugin-party-auth-notice");
+      if (text) sessionStorage.removeItem("plugin-party-auth-notice");
+      return text;
+    } catch {
+      return null;
+    }
+  });
 
   const handleMagic = async (event: FormEvent) => {
     event.preventDefault();
@@ -90,6 +99,7 @@ export function AuthGate() {
         ) : (
           <>
             <p className="mt-2 text-sm text-muted">Sign in with Discord, email, or a Solana wallet.</p>
+            {notice ? <p className="mt-3 text-sm leading-relaxed text-tan">{notice}</p> : null}
             <form onSubmit={handleMagic} className="mt-6 flex flex-col gap-3">
               <TextInput
                 type="email"
@@ -125,7 +135,7 @@ export function AuthGate() {
 
         {error ? <p className="mt-4 text-sm font-medium text-tan">{error}</p> : null}
         <p className="mt-5 text-sm text-muted">
-          Discord and Solana sign-in never ask for a password. Solana sign-in uses a message signature only. Use Phantom.
+          Discord and Solana sign-in never ask for a password. On a phone, Discord opens in the app when it is installed and uses the account already signed in there. Solana sign-in uses a message signature only. Use Phantom.
         </p>
         <p className="mt-3 text-sm text-muted">
           New here?{" "}

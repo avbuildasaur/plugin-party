@@ -21,6 +21,7 @@ alter table public.profiles add column if not exists link text not null default 
 alter table public.profiles add column if not exists avatar_url text;
 alter table public.profiles add column if not exists username text;
 alter table public.profiles add column if not exists solana_address text;
+alter table public.profiles add column if not exists created_at timestamptz;
 create unique index if not exists profiles_solana_address on public.profiles (solana_address) where solana_address is not null;
 grant select (solana_address) on table public.profiles to anon, authenticated;
 

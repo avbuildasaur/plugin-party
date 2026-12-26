@@ -67,6 +67,9 @@ export interface User {
   solanaAddress?: string;
   /** Earliest sign-in or post we can see for this producer. */
   joinedAt?: number;
+  /** Wavelength receive address. Hidden while tipping is off, but not deleted. */
+  tipAddress?: string;
+  tippingEnabled?: boolean;
 }
 
 export interface PluginChain {

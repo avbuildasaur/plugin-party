@@ -142,6 +142,28 @@ function authPopupPlugin(): Plugin {
   };
 }
 
+function waveIsolationPlugin(): Plugin {
+  const apply = (req: { url?: string }, res: { setHeader: (name: string, value: string) => void }, next: () => void) => {
+    const url = (req.url ?? "").split("?")[0] ?? "";
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
+    if (url.includes("/wavewalletdk/")) {
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      res.setHeader("Access-Control-Allow-Origin", "*");
+    }
+    next();
+  };
+  return {
+    name: "wave-isolation",
+    configureServer(server) {
+      server.middlewares.use(apply);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(apply);
+    },
+  };
+}
+
 // `0.0.0.0:8080` is the live-preview contract — don't change host/port.
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
@@ -158,6 +180,7 @@ export default defineConfig(({ command, isPreview }) => ({
   },
   resolve: { tsconfigPaths: true },
   plugins: [
+    waveIsolationPlugin(),
     pgliteBootstrapPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
     authPopupPlugin(),
@@ -175,6 +198,16 @@ export default defineConfig(({ command, isPreview }) => ({
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.
             serverDir: "./server",
+            routeRules: {
+              "/wavewalletdk/**": {
+                headers: {
+                  "cross-origin-resource-policy": "same-origin",
+                  "cross-origin-embedder-policy": "credentialless",
+                  "cross-origin-opener-policy": "same-origin",
+                  "access-control-allow-origin": "*",
+                },
+              },
+            },
           }),
         ]
       : []),

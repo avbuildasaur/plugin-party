@@ -16,6 +16,7 @@ import { Route as EarlyRouteImport } from './routes/early'
 import { Route as FeedRouteImport } from './routes/feed'
 import { Route as FriendsRouteImport } from './routes/friends'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
+import { Route as ReceiveTipsRouteImport } from './routes/receive-tips'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as StreaksRouteImport } from './routes/streaks'
@@ -58,6 +59,11 @@ const LeaderboardRoute = LeaderboardRouteImport.update({
   path: '/leaderboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReceiveTipsRoute = ReceiveTipsRouteImport.update({
+  id: '/receive-tips',
+  path: '/receive-tips',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
@@ -97,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/receive-tips': typeof ReceiveTipsRoute
   '/sign-in': typeof SignInRoute
   '/start': typeof StartRoute
   '/streaks': typeof StreaksRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/receive-tips': typeof ReceiveTipsRoute
   '/sign-in': typeof SignInRoute
   '/start': typeof StartRoute
   '/streaks': typeof StreaksRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/receive-tips': typeof ReceiveTipsRoute
   '/sign-in': typeof SignInRoute
   '/start': typeof StartRoute
   '/streaks': typeof StreaksRoute
@@ -145,6 +154,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/friends'
     | '/leaderboard'
+    | '/receive-tips'
     | '/sign-in'
     | '/start'
     | '/streaks'
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/friends'
     | '/leaderboard'
+    | '/receive-tips'
     | '/sign-in'
     | '/start'
     | '/streaks'
@@ -175,6 +186,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/friends'
     | '/leaderboard'
+    | '/receive-tips'
     | '/sign-in'
     | '/start'
     | '/streaks'
@@ -191,6 +203,7 @@ export interface RootRouteChildren {
   FeedRoute: typeof FeedRoute
   FriendsRoute: typeof FriendsRoute
   LeaderboardRoute: typeof LeaderboardRoute
+  ReceiveTipsRoute: typeof ReceiveTipsRoute
   SignInRoute: typeof SignInRoute
   StartRoute: typeof StartRoute
   StreaksRoute: typeof StreaksRoute
@@ -250,6 +263,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LeaderboardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/receive-tips': {
+      id: '/receive-tips'
+      path: '/receive-tips'
+      fullPath: '/receive-tips'
+      preLoaderRoute: typeof ReceiveTipsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sign-in': {
       id: '/sign-in'
       path: '/sign-in'
@@ -303,6 +323,7 @@ const rootRouteChildren: RootRouteChildren = {
   FeedRoute: FeedRoute,
   FriendsRoute: FriendsRoute,
   LeaderboardRoute: LeaderboardRoute,
+  ReceiveTipsRoute: ReceiveTipsRoute,
   SignInRoute: SignInRoute,
   StartRoute: StartRoute,
   StreaksRoute: StreaksRoute,

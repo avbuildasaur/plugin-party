@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
+import { TipButton } from "@/components/tip-button";
 import { Avatar, cn } from "@/components/ui";
 import { formatStamp } from "@/lib/social";
 import { useParty } from "@/lib/store";
@@ -206,8 +207,11 @@ function FeedPage() {
                 const pluginName = plugin?.name ?? "a plugin";
                 const category = CATEGORY_LABEL[item.category as keyof typeof CATEGORY_LABEL] ?? item.category;
                 return (
-                  <li key={item.id}>
-                    <PostLink item={item}>
+                  <li key={item.id} className="relative">
+                    <div className="absolute bottom-3 right-3 z-10">
+                      <TipButton userId={item.userId} />
+                    </div>
+                    <PostLink item={item} className="pb-14">
                       <div className="flex items-start gap-3">
                         <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
                         <div className="min-w-0">
@@ -229,8 +233,11 @@ function FeedPage() {
                 const pluginName = plugin?.name ?? "a plugin";
                 const verb = item.kind === "note" ? "wrote a note on" : item.kind === "guide" ? "published a guide for" : "posted a clip of";
                 return (
-                  <li key={item.id}>
-                    <PostLink item={item}>
+                  <li key={item.id} className="relative">
+                    <div className="absolute bottom-3 right-3 z-10">
+                      <TipButton userId={item.userId} />
+                    </div>
+                    <PostLink item={item} className="pb-14">
                       <div className="flex items-start gap-3">
                         <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
                         <div className="min-w-0 flex-1">
@@ -261,8 +268,11 @@ function FeedPage() {
                   ? "A plugin you follow was tagged in a new sound"
                   : `${name} uploaded a sound`;
               return (
-                <li key={item.id}>
-                  <PostLink item={item} className="border-tan/60">
+                <li key={item.id} className="relative">
+                  <div className="absolute bottom-3 right-3 z-10">
+                    <TipButton userId={item.userId} />
+                  </div>
+                  <PostLink item={item} className="border-tan/60 pb-14">
                     <div className="flex items-start gap-3">
                       <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
                       <div className="min-w-0">

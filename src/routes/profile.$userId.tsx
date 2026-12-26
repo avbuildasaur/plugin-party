@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { SolanaTip } from "@/components/solana-tip";
+import { ReceiveTips } from "@/components/receive-tips";
 import { Avatar, cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
 import { uploadAvatar } from "@/lib/remote";
 import { contributorPoints, totalRanked } from "@/lib/social";
@@ -108,7 +109,10 @@ function ProfilePage() {
           onSave={updateProfile}
         />
         {person ? (
-          <SolanaTip self={Boolean(mine)} recipientName={name} recipientAddress={person.solanaAddress ?? ""} />
+          <>
+            <SolanaTip self={Boolean(mine)} recipientName={name} recipientAddress={person.solanaAddress ?? ""} />
+            <ReceiveTips userId={person.id} mine={Boolean(mine)} />
+          </>
         ) : null}
         {person ? (
           <StatsBoard

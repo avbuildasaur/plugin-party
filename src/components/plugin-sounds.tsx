@@ -5,6 +5,7 @@ import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { ThemedAudio } from "@/components/themed-audio";
 import { cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
 import { UpvoteButton } from "@/components/upvote";
+import { TipButton } from "@/components/tip-button";
 import { useParty } from "@/lib/store";
 import { isMockAccount } from "@/lib/mock-accounts";
 import type { Category } from "@/lib/types";
@@ -236,12 +237,17 @@ function UtilityUse({
         <div className="mt-5 flex flex-col gap-3">
           {notes.length === 0 ? <p className="text-sm text-muted">No notes yet.</p> : null}
           {notes.map((item) => (
-            <article id={`post-note-${item.id}`} key={item.id} className={cn(postBox(highlight === `post-note-${item.id}`), "px-4 py-3")}>
+            <article id={`post-note-${item.id}`} key={item.id} className={cn(postBox(highlight === `post-note-${item.id}`), "relative px-4 py-3 pb-14")}>
               <div className="flex items-start justify-between gap-3">
                 <p className="text-sm leading-relaxed text-fg">{item.body}</p>
-                <UpvoteButton postId={item.id} kind="note" authorId={item.userId} />
+                <div className="shrink-0">
+                  <UpvoteButton postId={item.id} kind="note" authorId={item.userId} />
+                </div>
               </div>
               <p className="mt-2 text-xs text-muted">{byline(item.userId)}</p>
+              <div className="absolute bottom-3 right-3">
+                <TipButton userId={item.userId} />
+              </div>
             </article>
           ))}
         </div>
@@ -290,13 +296,18 @@ function UtilityUse({
         <div className="mt-5 flex flex-col gap-3">
           {guides.length === 0 ? <p className="text-sm text-muted">No guides yet.</p> : null}
           {guides.map((item) => (
-            <article id={`post-guide-${item.id}`} key={item.id} className={cn(postBox(highlight === `post-guide-${item.id}`), "px-4 py-4")}>
+            <article id={`post-guide-${item.id}`} key={item.id} className={cn(postBox(highlight === `post-guide-${item.id}`), "relative px-4 py-4 pb-14")}>
               <div className="flex items-start justify-between gap-3">
                 <h3 className="font-display text-2xl font-bold tracking-tight">{item.title}</h3>
-                <UpvoteButton postId={item.id} kind="guide" authorId={item.userId} />
+                <div className="shrink-0">
+                  <UpvoteButton postId={item.id} kind="guide" authorId={item.userId} />
+                </div>
               </div>
               <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-fg">{item.body}</p>
               <p className="mt-3 text-xs text-muted">{byline(item.userId)}</p>
+              <div className="absolute bottom-3 right-3">
+                <TipButton userId={item.userId} />
+              </div>
             </article>
           ))}
         </div>
@@ -344,13 +355,18 @@ function UtilityUse({
             const visible = [...remote, ...clips.filter((clip) => !remote.some((item) => item.id === clip.id))];
             if (visible.length === 0) return <p className="text-sm text-muted">No clips yet.</p>;
             return visible.map((clip) => (
-            <article id={`post-clip-${clip.id}`} key={clip.id} className={cn(postBox(highlight === `post-clip-${clip.id}`), "p-3")}>
+            <article id={`post-clip-${clip.id}`} key={clip.id} className={cn(postBox(highlight === `post-clip-${clip.id}`), "relative p-3 pb-14")}>
               <div className="flex items-start justify-between gap-3">
                 <p className="font-semibold">{clip.title}</p>
-                <UpvoteButton postId={clip.id} kind="clip" authorId={clip.userId} />
+                <div className="shrink-0">
+                  <UpvoteButton postId={clip.id} kind="clip" authorId={clip.userId} />
+                </div>
               </div>
               <p className="mb-2 text-xs text-muted">{byline(clip.userId)}</p>
               <video src={clip.url} controls className="aspect-video w-full bg-black" preload="metadata" />
+              <div className="absolute bottom-3 right-3">
+                <TipButton userId={clip.userId} />
+              </div>
             </article>
             ));
           })()}
@@ -476,10 +492,12 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
         {loading && <p className="text-sm text-muted">Loading sounds…</p>}
         {!loading && sounds.length === 0 && <p className="text-sm text-muted">No sounds yet for this plugin.</p>}
         {sounds.map((sound) => (
-          <div id={`post-sound-${sound.id}`} key={sound.id} className={cn(postBox(highlight === `post-sound-${sound.id}`), "p-3")}>
+          <div id={`post-sound-${sound.id}`} key={sound.id} className={cn(postBox(highlight === `post-sound-${sound.id}`), "relative p-3 pb-14")}>
             <div className="flex items-start justify-between gap-3">
               <p className="font-medium">{sound.title || "Untitled"}</p>
-              <UpvoteButton postId={sound.id} kind="sound" authorId={sound.user_id} />
+              <div className="shrink-0">
+                <UpvoteButton postId={sound.id} kind="sound" authorId={sound.user_id} />
+              </div>
             </div>
             <p className="mb-2 text-xs text-muted">
               by{" "}
@@ -492,6 +510,9 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
               </Link>
             </p>
             <ThemedAudio src={publicUrl(sound.storage_path)} />
+            <div className="absolute bottom-3 right-3">
+              <TipButton userId={sound.user_id} />
+            </div>
           </div>
         ))}
       </div>

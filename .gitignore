@@ -9,3 +9,8 @@ screenshots
 .node_modules.lock
 *.log
 .DS_Store
+
+# Uncompressed Wavelength wasm is ~128MB. GitHub rejects files over 100MB.
+# The worker loads wavewalletdk.wasm.gz first.
+public/wavewalletdk/**/wavewalletdk.wasm
+attachments/

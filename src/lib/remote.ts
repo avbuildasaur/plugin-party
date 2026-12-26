@@ -12,20 +12,68 @@ export function isAccountId(id: string): boolean {
 }
 
 const JOIN_MARK = /^\[joined:(\d{10,})\]\n?/;
+const WAVE_MARK = /^\[wave:([a-zA-Z0-9]+)\]\n?/;
+const WAVE_OFF = /^\[waveoff\]\n?/;
+
+export function readProfileMeta(bio: string | null | undefined): {
+  joinedAt?: number;
+  tipAddress?: string;
+  tippingEnabled: boolean;
+  bio: string;
+} {
+  let text = bio ?? "";
+  let joinedAt: number | undefined;
+  let tipAddress: string | undefined;
+  let disabled = false;
+  for (let guard = 0; guard < 8; guard += 1) {
+    const join = JOIN_MARK.exec(text);
+    if (join) {
+      const time = Number(join[1]);
+      if (Number.isFinite(time)) joinedAt = time;
+      text = text.slice(join[0].length);
+      continue;
+    }
+    const wave = WAVE_MARK.exec(text);
+    if (wave) {
+      tipAddress = wave[1];
+      text = text.slice(wave[0].length);
+      continue;
+    }
+    const off = WAVE_OFF.exec(text);
+    if (off) {
+      disabled = true;
+      text = text.slice(off[0].length);
+      continue;
+    }
+    break;
+  }
+  return { joinedAt, tipAddress, tippingEnabled: Boolean(tipAddress) && !disabled, bio: text };
+}
+
+export function writeProfileMeta(meta: {
+  joinedAt?: number;
+  tipAddress?: string;
+  tippingEnabled: boolean;
+  bio: string;
+}): string {
+  const lines: string[] = [];
+  if (meta.joinedAt) lines.push(`[joined:${meta.joinedAt}]`);
+  if (meta.tipAddress) lines.push(`[wave:${meta.tipAddress}]`);
+  if (meta.tipAddress && !meta.tippingEnabled) lines.push("[waveoff]");
+  if (meta.bio) lines.push(meta.bio);
+  return lines.join("\n");
+}
 
 /** Sign-in time is stored on the profile because that table has no created_at column. */
 export function readJoin(bio: string | null | undefined): { joinedAt?: number; bio: string } {
-  const text = bio ?? "";
-  const match = JOIN_MARK.exec(text);
-  if (!match) return { bio: text };
-  const joinedAt = Number(match[1]);
-  return { joinedAt: Number.isFinite(joinedAt) ? joinedAt : undefined, bio: text.slice(match[0].length) };
+  const parsed = readProfileMeta(bio);
+  return { joinedAt: parsed.joinedAt, bio: parsed.bio };
 }
 
 function stampJoin(bio: string | null | undefined, now = Date.now()): string {
-  const parsed = readJoin(bio);
+  const parsed = readProfileMeta(bio);
   if (parsed.joinedAt) return bio ?? "";
-  return `[joined:${now}]\n${parsed.bio}`;
+  return writeProfileMeta({ ...parsed, joinedAt: now });
 }
 
 export function clipPublicUrl(path: string): string {
@@ -155,6 +203,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
   const users = new Map<string, User>();
   if (!profilesRes.error) {
     for (const row of (profilesRes.data ?? []) as unknown as ProfileRow[]) {
+      const meta = readProfileMeta(row.bio);
       users.set(row.id, {
         id: row.id,
         name: usableName(row.username) || row.name,
@@ -168,11 +217,13 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
         friends: [],
         followedPlugins: [],
         behindTheScenes: row.behind_the_scenes,
-        bio: readJoin(row.bio).bio,
+        bio: meta.bio,
         link: row.link ?? "",
         avatarUrl: row.avatar_url ?? undefined,
         solanaAddress: isSolanaAddress(row.solana_address) ? row.solana_address?.trim() : undefined,
-        joinedAt: readJoin(row.bio).joinedAt,
+        joinedAt: meta.joinedAt,
+        tipAddress: meta.tipAddress,
+        tippingEnabled: meta.tippingEnabled,
       });
     }
   }
@@ -342,8 +393,8 @@ export async function saveProfileDetails(
 ): Promise<string | null> {
   if (!isAccountId(userId)) return null;
   const existing = await supabase.from("profiles").select("bio").eq("id", userId).maybeSingle();
-  const parsed = readJoin(existing.data?.bio);
-  const bio = parsed.joinedAt ? `[joined:${parsed.joinedAt}]\n${details.bio}` : details.bio;
+  const parsed = readProfileMeta(existing.data?.bio);
+  const bio = writeProfileMeta({ ...parsed, bio: details.bio });
   const { error } = await supabase
     .from("profiles")
     .update({
@@ -353,6 +404,17 @@ export async function saveProfileDetails(
     })
     .eq("id", userId)
     .select("id");
+  return error?.message ?? null;
+}
+
+export async function saveWaveTip(userId: string, address: string, enabled: boolean): Promise<string | null> {
+  if (!isAccountId(userId) || !/^[a-zA-Z0-9]+$/.test(address)) return "That receive address is not usable.";
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData.session || sessionData.session.user.id !== userId) return "Sign in again.";
+  const existing = await supabase.from("profiles").select("bio").eq("id", userId).maybeSingle();
+  const parsed = readProfileMeta(existing.data?.bio);
+  const bio = writeProfileMeta({ ...parsed, tipAddress: address, tippingEnabled: enabled });
+  const { error } = await supabase.from("profiles").update({ bio }).eq("id", userId).select("id");
   return error?.message ?? null;
 }
 

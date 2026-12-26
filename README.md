@@ -16,6 +16,7 @@ The main loop is discovery: browse the catalog, follow plugins, read notes and g
 4. **Gas it up** — Flame the notes, guides, clips, and sounds that were useful. You can’t gas up your own.
 5. **Contribute and keep a streak** — Rank a plugin, leave a note, or post a clip. Contributions and streaks make useful participation visible and worth repeating.
 6. **Watch the feed** — A public stream of rankings, notes, guides, clips, and sounds. Same list signed in or not.
+7. **Tip a creator** — If they turned on tipping, send bitcoin straight to their wallet from a note, guide, clip, or sound.
 
 ## What you can do right now
 
@@ -28,6 +29,17 @@ The main loop is discovery: browse the catalog, follow plugins, read notes and g
 - Rank plugins with pairwise comparisons and keep a personal board.
 - See top contributors for the week, month, or all time.
 - Check the feed for rankings, notes, guides, clips, and sounds from every producer.
+- Turn on tipping from your profile and tip other producers in bitcoin.
+
+## Tipping with bitcoin
+
+Tipping uses the [Wavelength SDK](https://wavelength.lightning.engineering/introduction/what-is-wavelength-sdk/) so a producer can receive bitcoin without Plugin Party holding the keys.
+
+On your profile, the Tips section explains the wallet and has **Receive tips**. That opens setup on the same page: choose a password, then write down the seed. The seed stays on this device. Plugin Party never stores it and cannot recover it. After setup, your profile shows a QR code and address. **Disable tipping** hides the QR without deleting the wallet. Turn it back on and the same wallet is used again.
+
+Every note, guide, clip, and sound has a **Tip** button in the bottom-right of the card. If tipping is on, the dialog shows that producer’s QR and address: scan it with a bitcoin wallet, or copy the address. The payment goes straight to them. If tipping is off, the dialog says this creator has not enabled tipping, and that it can be turned on from the My profile page.
+
+The wallet runs in the browser on Bitcoin signet (Wavelength’s test network), not mainnet. The runtime is the Wavelength worker and wasm served from `/wavewalletdk/v0.2.1/`. The compressed wasm is in the repo. The uncompressed fallback is too large for GitHub and is generated locally only if the compressed file fails to load.
 
 ## Gassing-up contributions
 
@@ -71,6 +83,7 @@ Every plugin has a maker, price type (free / paid / free tier), DAW compatibilit
 - React + TypeScript + TanStack Router
 - Zustand for local ranking, posts, and votes
 - Supabase for auth, database, and audio storage
+- Wavelength (`@lightninglabs/wavelength-web` and `@lightninglabs/wavelength-react`) for in-browser bitcoin tipping
 - Tailwind for the UI
 - Design tokens and rules in `docs/design-system.md`.
 
@@ -91,7 +104,7 @@ You’ll need a Supabase project configured for auth and the sounds bucket if yo
 
 Plugin Party started as a ranking tool. The live app is a place where producers find tools through the people and the music they already trust.
 
-In place now: a 96-plugin catalog, a public feed, Discord / email / wallet sign-in, a first step after a new sign-in (pick the plugins you already use, leave a note), notes, guides, clips, and sounds, gas points, personal rankings, streaks, and a Top Contributors board. Sign-in writes to the real account. There is no local test login.
+In place now: a 96-plugin catalog, a public feed, Discord / email / wallet sign-in, a first step after a new sign-in (pick the plugins you already use, leave a note), notes, guides, clips, and sounds, gas points, super fire, personal rankings, streaks, a Top Contributors board, and bitcoin tipping through a Wavelength wallet on signet. Sign-in writes to the real account. There is no local test login.
 
 The feed is public while the pilot is small. Guests and signed-in producers see the same rankings, notes, guides, clips, and sounds. Two people with the same username stay two accounts; the feed tells them apart by id, not by name. When there are enough producers, switch the signed-in feed back to friends only and leave the public stream for guests.
 

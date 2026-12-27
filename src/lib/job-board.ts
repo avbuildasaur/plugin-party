@@ -538,6 +538,6 @@ export const useJobBoard = create<JobBoardState>()(
       },
       reset: () => set(freshBoard()),
     }),
-    { name: "plugin-party-jobs-v1", skipHydration: true },
+    { name: "plugin-party-jobs-v2", skipHydration: true },
   ),
 );

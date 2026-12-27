@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { useParty } from "./store";
 
 export type JobStatus = "open" | "filled";
 export type ThreadStatus = "open" | "accepted" | "declined";
@@ -35,6 +36,11 @@ export interface BoardThread {
   status: ThreadStatus;
 }
 
+export interface BoardAudio {
+  name: string;
+  src: string;
+}
+
 export interface BoardMessage {
   id: string;
   threadId: string;
@@ -42,6 +48,7 @@ export interface BoardMessage {
   authorName: string;
   body: string;
   createdAt: number;
+  audio?: BoardAudio;
 }
 
 export interface BoardActor {
@@ -320,6 +327,68 @@ function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
 }
 
+const AUDIO_DB = "plugin-party-job-audio";
+const AUDIO_STORE = "clips";
+
+function openAudioDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(AUDIO_DB, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(AUDIO_STORE)) req.result.createObjectStore(AUDIO_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function saveClip(id: string, audio: BoardAudio) {
+  if (typeof indexedDB === "undefined") return;
+  void openAudioDb().then(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(AUDIO_STORE, "readwrite");
+        tx.objectStore(AUDIO_STORE).put(audio, id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      }),
+  );
+}
+
+async function loadClip(id: string): Promise<BoardAudio | undefined> {
+  if (typeof indexedDB === "undefined") return;
+  const db = await openAudioDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(AUDIO_STORE, "readonly");
+    const req = tx.objectStore(AUDIO_STORE).get(id);
+    req.onsuccess = () => resolve(req.result as BoardAudio | undefined);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+const MAX_SOUND_URL = Math.ceil(30 * 1024 * 1024 * 4 / 3) + 256;
+
+function cleanAudio(audio?: BoardAudio): BoardAudio | undefined {
+  if (!audio) return undefined;
+  const name = audio.name.trim().slice(0, 80);
+  if (!name || !audio.src.startsWith("data:audio/") || audio.src.length > MAX_SOUND_URL) return undefined;
+  return { name, src: audio.src };
+}
+
+function messageFrom(threadId: string, actor: BoardActor, body: string, audio?: BoardAudio): BoardMessage | null {
+  const text = body.trim().slice(0, 500);
+  const sound = cleanAudio(audio);
+  if (!text && !sound) return null;
+  return {
+    id: uid("msg"),
+    threadId,
+    authorId: actor.id,
+    authorName: actor.name || "You",
+    body: text,
+    audio: sound,
+    createdAt: Date.now(),
+  };
+}
+
 interface JobBoardState {
   jobs: BoardJob[];
   threads: BoardThread[];
@@ -337,8 +406,8 @@ interface JobBoardState {
     autoAcceptNames: string[];
   }) => void;
   setAccess: (jobId: string, actor: BoardActor, autoAccept: boolean, names: string[]) => void;
-  sendMessage: (jobId: string, actor: BoardActor, body: string) => string | null;
-  reply: (threadId: string, actor: BoardActor, body: string) => void;
+  sendMessage: (jobId: string, actor: BoardActor, body: string, audio?: BoardAudio) => string | null;
+  reply: (threadId: string, actor: BoardActor, body: string, audio?: BoardAudio) => void;
   acceptThread: (threadId: string, actor: BoardActor) => void;
   declineThread: (threadId: string, actor: BoardActor) => void;
   claimJob: (jobId: string, actor: BoardActor, address: string) => void;
@@ -375,6 +444,7 @@ export const useJobBoard = create<JobBoardState>()(
           createdAt: Date.now(),
         };
         set({ jobs: [job, ...get().jobs] });
+        useParty.getState().awardJobGas(actor.id, `jobpost:${job.id}`);
       },
       setAccess: (jobId, actor, autoAccept, names) => {
         set({
@@ -384,20 +454,13 @@ export const useJobBoard = create<JobBoardState>()(
           }),
         });
       },
-      sendMessage: (jobId, actor, body) => {
-        const text = body.trim();
+      sendMessage: (jobId, actor, body, audio) => {
         const job = get().jobs.find((item) => item.id === jobId);
-        if (!job || !actor.id || ownsJob(job, actor.id) || job.status !== "open" || text.length < 1) return null;
+        if (!job || !actor.id || ownsJob(job, actor.id) || job.status !== "open") return null;
         const existing = get().threads.find((thread) => thread.jobId === jobId && thread.workerId === actor.id);
         const threadId = existing?.id ?? uid("thread");
-        const message: BoardMessage = {
-          id: uid("msg"),
-          threadId,
-          authorId: actor.id,
-          authorName: actor.name || "You",
-          body: text.slice(0, 500),
-          createdAt: Date.now(),
-        };
+        const message = messageFrom(threadId, actor, body, audio);
+        if (!message) return null;
         set({
           threads: existing
             ? get().threads
@@ -407,26 +470,17 @@ export const useJobBoard = create<JobBoardState>()(
               ],
           messages: [...get().messages, message],
         });
+        if (message.audio) saveClip(message.id, message.audio);
         return threadId;
       },
-      reply: (threadId, actor, body) => {
-        const text = body.trim();
+      reply: (threadId, actor, body, audio) => {
         const thread = get().threads.find((item) => item.id === threadId);
         const job = thread ? get().jobs.find((item) => item.id === thread.jobId) : undefined;
-        if (!thread || !job || !text || !ownsJob(job, actor.id)) return;
-        set({
-          messages: [
-            ...get().messages,
-            {
-              id: uid("msg"),
-              threadId,
-              authorId: actor.id,
-              authorName: actor.name || "You",
-              body: text.slice(0, 500),
-              createdAt: Date.now(),
-            },
-          ],
-        });
+        if (!thread || !job || !ownsJob(job, actor.id)) return;
+        const message = messageFrom(threadId, actor, body, audio);
+        if (!message) return;
+        set({ messages: [...get().messages, message] });
+        if (message.audio) saveClip(message.id, message.audio);
       },
       acceptThread: (threadId, actor) => {
         const thread = get().threads.find((item) => item.id === threadId);
@@ -449,6 +503,7 @@ export const useJobBoard = create<JobBoardState>()(
           threads: get().threads.map((item) => (item.id === threadId ? { ...item, status: "accepted" } : item)),
           messages: [...get().messages, note],
         });
+        useParty.getState().awardJobGas(thread.workerId, `jobaccept:${job.id}`);
       },
       declineThread: (threadId, actor) => {
         const thread = get().threads.find((item) => item.id === threadId);
@@ -511,6 +566,7 @@ export const useJobBoard = create<JobBoardState>()(
             },
           ],
         });
+        useParty.getState().awardJobGas(actor.id, `jobaccept:${jobId}`);
       },
       setWorkerAddress: (jobId, actor, address) => {
         set({
@@ -538,6 +594,31 @@ export const useJobBoard = create<JobBoardState>()(
       },
       reset: () => set(freshBoard()),
     }),
-    { name: "plugin-party-jobs-v2", skipHydration: true },
+    {
+      name: "plugin-party-jobs-v2",
+      skipHydration: true,
+      partialize: (state) => ({
+        ...state,
+        messages: state.messages.map((message) =>
+          message.audio ? { ...message, audio: { name: message.audio.name, src: "" } } : message,
+        ),
+      }),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        const pending = state.messages.filter((message) => message.audio && !message.audio.src);
+        if (pending.length === 0) return;
+        void Promise.all(
+          pending.map(async (message) => {
+            const clip = await loadClip(message.id).catch(() => undefined);
+            return clip?.src ? { ...message, audio: clip } : message;
+          }),
+        ).then((loaded) => {
+          const byId = new Map(loaded.map((message) => [message.id, message]));
+          useJobBoard.setState({
+            messages: useJobBoard.getState().messages.map((message) => byId.get(message.id) ?? message),
+          });
+        });
+      },
+    },
   ),
 );

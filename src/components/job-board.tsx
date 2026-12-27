@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { TipQr } from "@/components/tip-qr";
+import { ThemedAudio } from "@/components/themed-audio";
 import { Avatar, cn, FieldLabel, GhostButton, Pill, PrimaryButton, TextInput } from "@/components/ui";
 import {
   formatBounty,
@@ -10,6 +11,7 @@ import {
   parseNames,
   useJobBoard,
   type BoardActor,
+  type BoardAudio,
   type BoardJob,
   type BoardThread,
 } from "@/lib/job-board";
@@ -55,6 +57,39 @@ async function compressShot(file: File): Promise<string> {
 function posterLabel(job: BoardJob, actor: BoardActor): string {
   if (ownsJob(job, actor.id)) return actor.name || "You";
   return job.posterName;
+}
+
+function readSound(file: File): Promise<BoardAudio> {
+  const named = /\.(wav|mp3|ogg|flac|m4a|aac|webm)$/i.test(file.name);
+  if (!file.type.startsWith("audio/") && !named) throw new Error("Use an audio file.");
+  if (file.size > 30 * 1024 * 1024) throw new Error("Keep the clip under 30 MB.");
+  const mime = file.type.startsWith("audio/")
+    ? file.type
+    : file.name.toLowerCase().endsWith(".mp3")
+      ? "audio/mpeg"
+      : file.name.toLowerCase().endsWith(".ogg")
+        ? "audio/ogg"
+        : file.name.toLowerCase().endsWith(".flac")
+          ? "audio/flac"
+          : file.name.toLowerCase().endsWith(".m4a") || file.name.toLowerCase().endsWith(".aac")
+            ? "audio/mp4"
+            : file.name.toLowerCase().endsWith(".webm")
+              ? "audio/webm"
+              : "audio/wav";
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = String(reader.result || "");
+      const src = raw.replace(/^data:[^,]*/, `data:${mime}`);
+      if (!src.startsWith("data:audio/")) {
+        reject(new Error("Couldn't read that file."));
+        return;
+      }
+      resolve({ name: file.name.slice(0, 80), src });
+    };
+    reader.onerror = () => reject(new Error("Couldn't read that file."));
+    reader.readAsDataURL(file);
+  });
 }
 
 function JobCard({
@@ -133,7 +168,15 @@ function MessageList({ threadId, actorId }: { threadId: string; actorId: string 
         return (
           <div key={message.id} className={cn("border-2 px-3 py-2", mine ? "border-lime bg-bg" : "border-line bg-bg")}>
             <p className="text-xs font-semibold text-muted">{mine ? "You" : message.authorName}</p>
-            <p className="mt-1 text-sm leading-relaxed">{message.body}</p>
+            {message.body ? <p className="mt-1 text-sm leading-relaxed">{message.body}</p> : null}
+            {message.audio?.src ? (
+              <div className="mt-2 border-2 border-line bg-surface">
+                <p className="truncate border-b-2 border-line px-3 py-1.5 text-sm font-semibold">{message.audio.name}</p>
+                <div className="px-3 py-2">
+                  <ThemedAudio src={message.audio.src} framed={false} />
+                </div>
+              </div>
+            ) : null}
           </div>
         );
       })}
@@ -148,16 +191,21 @@ function Composer({
 }: {
   placeholder: string;
   emphasis?: boolean;
-  onSend: (body: string) => void;
+  onSend: (body: string, audio?: BoardAudio) => void;
 }) {
   const [body, setBody] = useState("");
+  const [audio, setAudio] = useState<BoardAudio | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const Send = emphasis ? PrimaryButton : GhostButton;
   function submit(event: FormEvent) {
     event.preventDefault();
     const text = body.trim();
-    if (!text) return;
-    onSend(text);
+    if (!text && !audio) return;
+    onSend(text, audio ?? undefined);
     setBody("");
+    setAudio(null);
+    setError(null);
   }
   return (
     <form onSubmit={submit} className="mt-3">
@@ -170,9 +218,40 @@ function Composer({
         aria-label="Message"
         className={fieldClass}
       />
-      <Send type="submit" className="mt-2" disabled={!body.trim()}>
-        Send
-      </Send>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aac"
+        className="sr-only"
+        onChange={(event) => {
+          const picked = event.target.files?.[0];
+          event.target.value = "";
+          if (!picked) return;
+          void readSound(picked)
+            .then((clip) => {
+              setAudio(clip);
+              setError(null);
+            })
+            .catch((err: unknown) => setError(err instanceof Error ? err.message : "Couldn't read that file."));
+        }}
+      />
+      {audio ? (
+        <p className="mt-2 flex items-center justify-between gap-3 border-2 border-line bg-surface px-3 py-2 text-sm">
+          <span className="truncate font-semibold">{audio.name}</span>
+          <button type="button" onClick={() => setAudio(null)} className="shrink-0 text-xs font-semibold text-muted">
+            Remove
+          </button>
+        </p>
+      ) : null}
+      {error ? <p className="mt-2 text-sm font-medium text-tan">{error}</p> : null}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <GhostButton type="button" onClick={() => fileRef.current?.click()}>
+          Attach sound
+        </GhostButton>
+        <Send type="submit" disabled={!body.trim() && !audio}>
+          Send
+        </Send>
+      </div>
     </form>
   );
 }

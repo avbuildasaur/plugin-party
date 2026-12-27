@@ -69,6 +69,7 @@ interface PartyState {
   toggleVote: (postId: string, kind: PostKind, authorId: string) => void;
   superFire: (postId: string, authorId: string) => void;
   gasOwnPost: (postId: string, kind: PostKind) => void;
+  awardJobGas: (userId: string, postId: string) => void;
   setBehindTheScenes: (value: boolean) => void;
   updateProfile: (patch: { bio: string; link: string; avatarUrl?: string }) => Promise<string | null>;
   setDisplayName: (name: string) => Promise<string | null>;
@@ -464,6 +465,14 @@ export const useParty = create<PartyState>()(
           votes: selfVote(current.votes, postId, kind, userId, createdAt),
         }));
         void saveGas({ postId, kind, authorId: userId, voterId: userId, createdAt });
+      },
+      awardJobGas: (userId, postId) => {
+        if (!userId || userId === "guest" || !postId) return;
+        if ((get().votes ?? []).some((vote) => vote.postId === postId && vote.authorId === userId)) return;
+        const createdAt = Date.now();
+        const vote: Vote = { postId, kind: "note", authorId: userId, voterId: userId, createdAt };
+        set((current) => ({ votes: [...(current.votes ?? []), vote] }));
+        void saveGas(vote);
       },
       setBehindTheScenes: (value) => {
         const meId = get().currentUserId;

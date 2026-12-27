@@ -5,6 +5,7 @@ import { TipButton } from "@/components/tip-button";
 import { Avatar, cn } from "@/components/ui";
 import { formatStamp } from "@/lib/social";
 import { useParty } from "@/lib/store";
+import { formatBounty, useJobBoard, type BoardJob } from "@/lib/job-board";
 import { supabase } from "@/lib/supabase";
 import { isMockAccount } from "@/lib/mock-accounts";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
@@ -66,6 +67,13 @@ type Activity =
       userId: string;
       pluginId: string;
       title: string;
+    }
+  | {
+      kind: "job";
+      id: string;
+      timestamp: number;
+      userId: string;
+      job: BoardJob;
     };
 
 function PostLink({ item, className, children }: { item: Activity; className?: string; children: ReactNode }) {
@@ -82,6 +90,13 @@ function PostLink({ item, className, children }: { item: Activity; className?: s
     if (!pluginId) return <div className={box}>{children}</div>;
     return (
       <Link to="/plugin/$pluginId" params={{ pluginId }} hash={`post-sound-${item.soundId}`} className={box}>
+        {children}
+      </Link>
+    );
+  }
+  if (item.kind === "job") {
+    return (
+      <Link to="/jobs" className={box}>
         {children}
       </Link>
     );
@@ -104,8 +119,13 @@ function FeedPage() {
   const notes = useParty((state) => state.pluginNotes ?? []);
   const guides = useParty((state) => state.pluginGuides ?? []);
   const clips = useParty((state) => state.pluginClips ?? []);
+  const jobs = useJobBoard((state) => state.jobs);
   const { loading } = useSupabaseAuth();
   const [sounds, setSounds] = useState<SoundRow[]>([]);
+
+  useEffect(() => {
+    void useJobBoard.persist.rehydrate();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -179,6 +199,15 @@ function FeedPage() {
         reason: "contributor",
       };
     }),
+    ...jobs.map(
+      (job): Activity => ({
+        kind: "job",
+        id: `job-${job.id}`,
+        timestamp: job.createdAt,
+        userId: job.posterId,
+        job,
+      }),
+    ),
   ].sort((a, b) => b.timestamp - a.timestamp);
   const shown = activities.slice(0, 40);
 
@@ -190,7 +219,7 @@ function FeedPage() {
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Everyone</p>
         <h1 className="break-words font-display text-3xl font-bold tracking-tight sm:text-4xl">Feed</h1>
         <p className="mt-2 text-sm text-muted">
-          Rankings, notes, guides, clips, and sounds from every producer. Same feed whether you are signed in or not.
+          Rankings, notes, guides, clips, sounds, and job posts from every producer. Same feed whether you are signed in or not.
         </p>
 
         {shown.length === 0 ? (
@@ -221,6 +250,33 @@ function FeedPage() {
                             <span className="font-semibold tabular-nums">#{item.rank}</span> in {category}.
                           </p>
                           <p className="text-xs text-muted">{formatStamp(item.timestamp)}</p>
+                        </div>
+                      </div>
+                    </PostLink>
+                  </li>
+                );
+              }
+
+              if (item.kind === "job") {
+                const who = item.job.posterId === "me" ? "Sample inbox" : actor?.name?.trim() || item.job.posterName;
+                return (
+                  <li key={item.id} className="relative">
+                    <div className="absolute bottom-3 right-3 z-10">
+                      <TipButton userId={item.userId} />
+                    </div>
+                    <PostLink item={item} className="pb-14">
+                      <div className="flex items-start gap-3">
+                        <Avatar name={who} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
+                        <div className="min-w-0">
+                          <p className="text-sm leading-6">
+                            <span className="font-semibold">{who}</span> posted a job.{" "}
+                            <span className="font-semibold tabular-nums text-lime">{formatBounty(item.job.bountySats)}</span>
+                          </p>
+                          <p className="mt-1 line-clamp-3 text-sm leading-relaxed">{item.job.brief}</p>
+                          <p className="mt-2 text-xs text-muted">
+                            {formatStamp(item.timestamp)}
+                            {item.job.status === "filled" && item.job.assigneeName ? ` · filled by ${item.job.assigneeName}` : ""}
+                          </p>
                         </div>
                       </div>
                     </PostLink>

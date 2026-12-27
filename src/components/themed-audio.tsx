@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-export function ThemedAudio({ src }: { src: string }) {
+export function ThemedAudio({ src, framed = true }: { src: string; framed?: boolean }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -45,7 +45,7 @@ export function ThemedAudio({ src }: { src: string }) {
   };
 
   return (
-    <div className="border-2 border-line bg-bg px-3 py-2">
+    <div className={framed ? "border-2 border-line bg-bg px-3 py-2" : ""}>
       <audio ref={audioRef} src={src} preload="metadata" />
       <div className="flex items-center gap-3">
         <button

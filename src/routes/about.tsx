@@ -52,6 +52,10 @@ function AboutPage() {
               <span className="font-semibold text-fg">Ranking a plugin</span> is 1 point. Head-to-head comparisons place
               a plugin on your personal board for that category.
             </li>
+            <li>
+              <span className="font-semibold text-fg">Job board</span> is 5 points for posting a job, and 5 points for
+              the producer who accepts it.
+            </li>
           </ul>
         </section>
 

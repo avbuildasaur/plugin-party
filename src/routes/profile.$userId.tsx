@@ -7,6 +7,7 @@ import { Avatar, cn, FieldLabel, PrimaryButton, TextInput } from "@/components/u
 import { uploadAvatar } from "@/lib/remote";
 import { contributorPoints, totalRanked } from "@/lib/social";
 import { useParty } from "@/lib/store";
+import { formatBounty, useJobBoard } from "@/lib/job-board";
 import { supabase } from "@/lib/supabase";
 import { isMockAccount } from "@/lib/mock-accounts";
 import { CATEGORIES, CATEGORY_LABEL, type PluginChain, type RankEntry, type User } from "@/lib/types";
@@ -40,6 +41,7 @@ function ProfilePage() {
   const notes = useParty((state) => state.pluginNotes ?? []);
   const guides = useParty((state) => state.pluginGuides ?? []);
   const clips = useParty((state) => state.pluginClips ?? []);
+  const jobs = useJobBoard((state) => state.jobs);
   const chains = useParty((state) => state.chains ?? []);
   const currentUserId = useParty((state) => state.currentUserId);
   const setBehindTheScenes = useParty((state) => state.setBehindTheScenes);
@@ -70,6 +72,10 @@ function ProfilePage() {
   );
 
   useEffect(() => {
+    void useJobBoard.persist.rehydrate();
+  }, []);
+
+  useEffect(() => {
     if (!highlight.startsWith("post-rank-")) return;
     document.getElementById(highlight)?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [highlight, ranked.length]);
@@ -96,6 +102,8 @@ function ProfilePage() {
     };
   }, [userId]);
 
+  const postedJobs = jobs.filter((job) => job.posterId === userId);
+  const completedJobs = jobs.filter((job) => job.status === "filled" && job.assigneeId === userId);
   const name = person?.name && person.name !== "You" ? person.name : userId;
 
   return (
@@ -175,6 +183,50 @@ function ProfilePage() {
               })}
             </ul>
           )}
+        </section>
+
+        <section className="mt-8">
+          <h2 className="font-display text-2xl font-bold">Jobs</h2>
+          <div className="mt-4 grid gap-6 sm:grid-cols-2">
+            <div>
+              <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Posted</h3>
+              {postedJobs.length === 0 ? (
+                <p className="mt-3 text-sm text-muted">No jobs posted yet.</p>
+              ) : (
+                <ul className="mt-3 flex flex-col gap-2">
+                  {postedJobs.map((job) => (
+                    <li key={job.id}>
+                      <Link to="/jobs" className="block min-w-0 border-2 border-line bg-surface px-4 py-3 hover:border-tan">
+                        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">
+                          {job.status === "filled" ? "Filled" : "Open"}
+                        </p>
+                        <p className="mt-1 line-clamp-3 text-sm leading-relaxed">{job.brief}</p>
+                        <p className="mt-2 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Completed</h3>
+              {completedJobs.length === 0 ? (
+                <p className="mt-3 text-sm text-muted">No jobs completed yet.</p>
+              ) : (
+                <ul className="mt-3 flex flex-col gap-2">
+                  {completedJobs.map((job) => (
+                    <li key={job.id}>
+                      <Link to="/jobs" className="block min-w-0 border-2 border-line bg-surface px-4 py-3 hover:border-tan">
+                        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">For {job.posterName}</p>
+                        <p className="mt-1 line-clamp-3 text-sm leading-relaxed">{job.brief}</p>
+                        <p className="mt-2 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
         </section>
 
         {person ? (
@@ -330,7 +382,7 @@ function StatsBoard({
                 : "Contributing behind the scenes."}
             </p>
           ) : (
-            <p className="mt-2 text-sm text-muted">Guides count as 3. Notes, clips, sounds, and rankings count as 1. A super fire is 10 for them and 2 for you.</p>
+            <p className="mt-2 text-sm text-muted">Guides count as 3. Notes, clips, sounds, and rankings count as 1. Posting or accepting a job is 5. A super fire is 10 for them and 2 for you.</p>
           )}
         </div>
         <div className="border-b-2 border-line px-5 py-6 sm:border-b-0">

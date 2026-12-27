@@ -153,9 +153,12 @@ export function gasPointsForKind(kind: Vote["kind"] | string | undefined): numbe
   return GAS_POINTS[kind as Vote["kind"]] ?? 1;
 }
 
+export const JOB_GAS_POINTS = 5;
+
 export function gasPointsForVote(vote: { kind?: string; postId?: string }): number {
   if (vote.postId?.startsWith("super:")) return SUPER_FIRE_POINTS;
   if (vote.postId?.startsWith("supercast:")) return SUPER_FIRE_CAST_POINTS;
+  if (vote.postId?.startsWith("jobpost:") || vote.postId?.startsWith("jobaccept:")) return JOB_GAS_POINTS;
   return gasPointsForKind(vote.kind);
 }
 

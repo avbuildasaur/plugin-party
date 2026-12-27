@@ -93,6 +93,32 @@ function AboutPage() {
           </p>
         </section>
 
+        <section className="mt-10">
+          <h2 className="font-display text-2xl font-bold">Job board</h2>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            For a quick turnaround on something specific. Hand off a piece of your project to an expert in your circle
+            to get help on critical components of your song. A job is one piece of the work and a fixed bounty, shown
+            in sats and dollars. That can be a mix, a master, vocals, instrumentation, a beat, a melody, or anything
+            else the song needs.
+          </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            You post it. Someone messages you, or takes it immediately if their username is on your list. You accept or
+            decline. There is no invoice and no application form. The bounty goes straight to the person who did the
+            work. Plugin Party never holds it. A screenshot is optional. It is not required, and it helps the post get
+            seen.
+          </p>
+          <img
+            src="/job-board.jpg"
+            alt="A fixed bounty of 50,000 sats / $24.65 for specific help on a song. Skip the red tape. No invoice. No bank. No bureaucracy."
+            className="mt-5 w-full border-2 border-line"
+          />
+          <p className="mt-4">
+            <Link to="/jobs" className="text-sm font-semibold text-lime">
+              Open the job board
+            </Link>
+          </p>
+        </section>
+
         <section className="mt-10 border-t-2 border-line pt-8">
           <p className="text-sm text-muted">
             Start on Browse, open a plugin, and see what other producers left there. Sign in with Discord, email, or a

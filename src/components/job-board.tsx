@@ -679,7 +679,7 @@ export function JobBoard({ actor, accountName }: { actor: BoardActor; accountNam
         <div className="min-w-0">
           <h1 className="font-display text-4xl font-bold tracking-tight">Job Board</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-            For a quick turnaround on something specific. Hand off a piece of your project to an expert in your circle to get help on critical components of your mix or master.
+            For a quick turnaround on something specific. Hand off a piece of your project to an expert in your circle to get help on critical components of your song.
           </p>
         </div>
         <PrimaryButton type="button" onClick={() => setPosting(true)}>

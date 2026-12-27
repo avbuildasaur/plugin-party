@@ -44,11 +44,13 @@ The wallet runs in the browser on Bitcoin signet (Wavelength’s test network), 
 
 ## Job board
 
-One-time jobs for a specific piece of a production, with a quick turnaround. Hand a pass to someone in your circle: mixing, mastering, vocals, instrumentation, beatmaking, melody writing, or anything else in the session. Each post is a fixed bounty in sats, shown next to the dollar amount.
+For a quick turnaround on something specific. Hand off a piece of your project to an expert in your circle to get help on critical components of your song.
+
+A post is one job and a fixed bounty, shown as sats next to the dollar amount. Mixing, mastering, vocals, instrumentation, beatmaking, a melody, or any other piece of the song. Open a card to message the poster. There is no formal application. They accept or decline. Usernames on that job’s auto-accept list can take it immediately. The bounty goes straight to the person who did the work. Plugin Party never holds it.
 
 A screenshot is optional. It is not required to post, and it is recommended — a picture of the loop or the session gets more eyes on the job.
 
-Open a card to message the poster. There is no formal application. They accept or decline. Usernames on that job’s auto-accept list can take it immediately.
+![A fixed bounty for specific help on a song. 50,000 sats / $24.65. Skip the red tape.](public/job-board.jpg)
 
 ## Gassing-up contributions
 

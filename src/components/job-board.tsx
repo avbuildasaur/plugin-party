@@ -677,24 +677,14 @@ export function JobBoard({ actor, accountName }: { actor: BoardActor; accountNam
     <div className="mx-auto max-w-5xl">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">One pass</p>
           <h1 className="font-display text-4xl font-bold tracking-tight">Job Board</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-            For a quick turnaround on something specific. Hand off a piece of your project to an expert in your circle to get help on a critical part of the production — mixing, mastering, vocals, instrumentation, a beat, a melody, or whatever the session needs.
+            For a quick turnaround on something specific. Hand off a piece of your project to an expert in your circle to get help on critical components of your mix or master.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <a
-            href="/why-sats.jpg"
-            download="why-sats.jpg"
-            className="inline-flex h-11 items-center justify-center border-2 border-line bg-surface px-4 text-sm font-bold text-fg press transition-[background-color,border-color,transform] duration-150 hover:border-indigo hover:bg-surface-2"
-          >
-            Download poster
-          </a>
-          <PrimaryButton type="button" onClick={() => setPosting(true)}>
-            Post a job
-          </PrimaryButton>
-        </div>
+        <PrimaryButton type="button" onClick={() => setPosting(true)}>
+          Post a job
+        </PrimaryButton>
       </div>
 
       {named ? (

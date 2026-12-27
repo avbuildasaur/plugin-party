@@ -1,0 +1,780 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
+import { X } from "lucide-react";
+import { TipQr } from "@/components/tip-qr";
+import { Avatar, cn, FieldLabel, GhostButton, Pill, PrimaryButton, TextInput } from "@/components/ui";
+import {
+  formatBounty,
+  onAutoList,
+  ownsJob,
+  parseNames,
+  useJobBoard,
+  type BoardActor,
+  type BoardJob,
+  type BoardThread,
+} from "@/lib/job-board";
+
+type FilterId = "all" | "open" | "auto" | "mine" | "filled";
+
+const FILTERS: { id: FilterId; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "open", label: "Open" },
+  { id: "auto", label: "Auto-accept" },
+  { id: "mine", label: "Mine" },
+  { id: "filled", label: "Filled" },
+];
+
+const fieldClass = "w-full border-2 border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted";
+
+async function compressShot(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("Use an image file.");
+  if (file.size > 12 * 1024 * 1024) throw new Error("That image is over 12 MB.");
+  const bitmap = await createImageBitmap(file);
+  const max = 960;
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    throw new Error("Couldn't read that image.");
+  }
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  let quality = 0.72;
+  let data = canvas.toDataURL("image/jpeg", quality);
+  while (data.length > 180000 && quality > 0.4) {
+    quality -= 0.12;
+    data = canvas.toDataURL("image/jpeg", quality);
+  }
+  if (data.length > 220000) throw new Error("That image is still too large. Try a smaller screenshot.");
+  return data;
+}
+
+function posterLabel(job: BoardJob, actor: BoardActor): string {
+  if (ownsJob(job, actor.id)) return actor.name || "You";
+  return job.posterName;
+}
+
+function JobCard({
+  job,
+  actor,
+  selected,
+  requests,
+  onOpen,
+}: {
+  job: BoardJob;
+  actor: BoardActor;
+  selected: boolean;
+  requests: number;
+  onOpen: () => void;
+}) {
+  const mine = ownsJob(job, actor.id);
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-pressed={selected}
+        className={cn(
+          "flex h-full w-full flex-col border-2 bg-surface p-4 text-left transition-colors duration-150",
+          selected ? "border-lime" : "border-line hover:border-indigo",
+        )}
+      >
+        <span className="flex flex-wrap items-center gap-1.5">
+          <Pill tone="neutral">One pass</Pill>
+          <Pill tone={job.status === "filled" ? "tan" : job.autoAccept ? "lime" : "neutral"}>
+            {job.status === "filled" ? "Filled" : job.autoAccept ? "Auto-accept" : "Open"}
+          </Pill>
+          {mine && requests > 0 ? <Pill tone="violet">{requests} waiting</Pill> : null}
+        </span>
+        <span className="mt-3 line-clamp-4 font-display text-xl font-bold leading-snug text-fg">{job.brief}</span>
+        {job.image ? <img src={job.image} alt="" className="mt-3 h-36 w-full object-cover" /> : null}
+        <span className="mt-3 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</span>
+        <span className="mt-3 flex flex-wrap gap-1.5">
+          {job.tags.map((tag) => (
+            <Pill key={tag}>{tag}</Pill>
+          ))}
+        </span>
+        <span className="mt-auto flex items-center gap-2 pt-4">
+          <Avatar name={posterLabel(job, actor)} seed={job.posterId} className="h-8 w-8" />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold">
+              {posterLabel(job, actor)}
+              {job.posterId === "me" ? <span className="font-normal text-muted"> · sample inbox</span> : null}
+              {mine && job.posterId !== "me" ? <span className="font-normal text-muted"> · your post</span> : null}
+            </span>
+            <span className="block truncate text-xs text-muted">
+              {[job.length, job.turnaround].filter(Boolean).join(" · ")}
+            </span>
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function MessageList({ threadId, actorId }: { threadId: string; actorId: string }) {
+  const messages = useJobBoard((state) => state.messages);
+  const visible = useMemo(
+    () => messages.filter((item) => item.threadId === threadId),
+    [messages, threadId],
+  );
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = scroller.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [threadId, visible.length]);
+  return (
+    <div ref={scroller} className="flex max-h-64 flex-col gap-2 overflow-y-auto">
+      {visible.map((message) => {
+        const mine = message.authorId === actorId;
+        return (
+          <div key={message.id} className={cn("border-2 px-3 py-2", mine ? "border-lime bg-bg" : "border-line bg-bg")}>
+            <p className="text-xs font-semibold text-muted">{mine ? "You" : message.authorName}</p>
+            <p className="mt-1 text-sm leading-relaxed">{message.body}</p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Composer({
+  placeholder,
+  emphasis = false,
+  onSend,
+}: {
+  placeholder: string;
+  emphasis?: boolean;
+  onSend: (body: string) => void;
+}) {
+  const [body, setBody] = useState("");
+  const Send = emphasis ? PrimaryButton : GhostButton;
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const text = body.trim();
+    if (!text) return;
+    onSend(text);
+    setBody("");
+  }
+  return (
+    <form onSubmit={submit} className="mt-3">
+      <textarea
+        value={body}
+        onChange={(event) => setBody(event.target.value)}
+        placeholder={placeholder}
+        rows={3}
+        maxLength={500}
+        aria-label="Message"
+        className={fieldClass}
+      />
+      <Send type="submit" className="mt-2" disabled={!body.trim()}>
+        Send
+      </Send>
+    </form>
+  );
+}
+
+function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
+  const setWorkerAddress = useJobBoard((state) => state.setWorkerAddress);
+  const markBountySent = useJobBoard((state) => state.markBountySent);
+  const markBountyReceived = useJobBoard((state) => state.markBountyReceived);
+  const [address, setAddress] = useState(job.workerAddress ?? "");
+  const [copied, setCopied] = useState(false);
+  const mine = ownsJob(job, actor.id);
+  const worker = job.assigneeId === actor.id;
+  const shown = (worker ? address : job.workerAddress) || "";
+
+  useEffect(() => {
+    setAddress(job.workerAddress ?? "");
+  }, [job.id, job.workerAddress]);
+
+  async function copy() {
+    if (!job.workerAddress) return;
+    try {
+      await navigator.clipboard.writeText(job.workerAddress);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <section className="mt-5 border-2 border-line bg-bg p-3">
+      <h3 className="font-display text-xl font-bold">Bounty</h3>
+      <p className="mt-1 text-sm leading-relaxed text-muted">
+        {formatBounty(job.bountySats)} to {job.assigneeName || "the producer"} when the pass is done.
+      </p>
+      {worker ? (
+        <form
+          className="mt-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setWorkerAddress(job.id, actor, address);
+          }}
+        >
+          <FieldLabel htmlFor="receive-address">Payout address</FieldLabel>
+          <TextInput
+            id="receive-address"
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+            placeholder="bc1… or a lightning address"
+            autoComplete="off"
+          />
+          <GhostButton type="submit" className="mt-2">
+            Save address
+          </GhostButton>
+        </form>
+      ) : null}
+      {shown && !worker ? (
+        <div className="mt-3">
+          <TipQr value={shown} />
+          <p className="mt-3 break-all text-sm font-semibold">{shown}</p>
+          <GhostButton type="button" className="mt-3" onClick={() => void copy()}>
+            {copied ? "Copied" : "Copy address"}
+          </GhostButton>
+        </div>
+      ) : null}
+      {!shown && mine ? <p className="mt-3 text-sm text-muted">No receive address yet.</p> : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {mine && !job.bountySent ? (
+          <PrimaryButton type="button" onClick={() => markBountySent(job.id, actor)} disabled={!job.workerAddress}>
+            Mark paid
+          </PrimaryButton>
+        ) : null}
+        {job.bountySent ? <Pill tone="lime">Sent</Pill> : null}
+        {worker && job.bountySent && !job.bountyReceived ? (
+          <GhostButton type="button" onClick={() => markBountyReceived(job.id, actor)}>
+            I've received them
+          </GhostButton>
+        ) : null}
+        {job.bountyReceived ? <Pill tone="tan">Received</Pill> : null}
+      </div>
+    </section>
+  );
+}
+
+function OwnerThread({
+  thread,
+  actor,
+  jobOpen,
+}: {
+  thread: BoardThread;
+  actor: BoardActor;
+  jobOpen: boolean;
+}) {
+  const acceptThread = useJobBoard((state) => state.acceptThread);
+  const declineThread = useJobBoard((state) => state.declineThread);
+  const reply = useJobBoard((state) => state.reply);
+  return (
+    <section className="border-2 border-line p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="truncate text-sm font-semibold">{thread.workerName}</p>
+        <Pill tone={thread.status === "accepted" ? "lime" : thread.status === "declined" ? "tan" : "neutral"}>
+          {thread.status === "open" ? "Waiting" : thread.status === "accepted" ? "Accepted" : "Declined"}
+        </Pill>
+      </div>
+      <div className="mt-3">
+        <MessageList threadId={thread.id} actorId={actor.id} />
+      </div>
+      {jobOpen && thread.status === "open" ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <PrimaryButton type="button" onClick={() => acceptThread(thread.id, actor)}>
+            Accept
+          </PrimaryButton>
+          <GhostButton type="button" onClick={() => declineThread(thread.id, actor)}>
+            Decline
+          </GhostButton>
+        </div>
+      ) : null}
+      <Composer placeholder={`Reply to ${thread.workerName}`} onSend={(body) => reply(thread.id, actor, body)} />
+    </section>
+  );
+}
+
+function JobDrawer({ job, actor, onClose }: { job: BoardJob; actor: BoardActor; onClose: () => void }) {
+  const allThreads = useJobBoard((state) => state.threads);
+  const threads = useMemo(
+    () => allThreads.filter((thread) => thread.jobId === job.id),
+    [allThreads, job.id],
+  );
+  const sendMessage = useJobBoard((state) => state.sendMessage);
+  const claimJob = useJobBoard((state) => state.claimJob);
+  const setAccess = useJobBoard((state) => state.setAccess);
+  const mine = ownsJob(job, actor.id);
+  const listed = onAutoList(job, actor.name);
+  const ownThread = threads.find((thread) => thread.workerId === actor.id);
+  const [names, setNames] = useState(job.autoAcceptNames.join(", "));
+  const [auto, setAuto] = useState(job.autoAccept);
+  const [claimAddress, setClaimAddress] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+
+  const allowKey = job.autoAcceptNames.join(", ");
+  useEffect(() => {
+    setNames(allowKey);
+    setAuto(job.autoAccept);
+    setSaved(false);
+    setClaimAddress("");
+    setWriting(false);
+    title.current?.focus();
+  }, [job.id, job.autoAccept, allowKey]);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const who = job.autoAcceptNames.length
+    ? job.autoAcceptNames.map((name) => `@${name}`).join(", ")
+    : "nobody yet";
+
+  return (
+    <div className="fixed inset-0 z-40">
+      <button type="button" aria-label="Close job" className="absolute inset-0 bg-bg/80" onClick={onClose} />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="job-title"
+        className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col border-l-2 border-line bg-surface"
+      >
+        <div className="flex items-start justify-between gap-3 border-b-2 border-line px-4 py-4">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">One pass</p>
+            <p className="mt-1 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</p>
+            <p className="mt-1 text-xs text-muted">{[job.length, job.turnaround].filter(Boolean).join(" · ")}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="grid h-11 w-11 shrink-0 place-items-center border-2 border-line hover:border-indigo"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+          <h2 id="job-title" ref={title} tabIndex={-1} className="text-base leading-relaxed outline-none">
+            {job.brief}
+          </h2>
+          {job.image ? <img src={job.image} alt="" className="mt-4 w-full border-2 border-line object-contain" /> : null}
+          <div className="mt-4 flex items-center gap-2">
+            <Avatar name={posterLabel(job, actor)} seed={job.posterId} className="h-8 w-8" />
+            <p className="text-sm font-semibold">{job.posterId === "me" ? "Sample inbox" : mine ? "Your post" : posterLabel(job, actor)}</p>
+          </div>
+
+          <p className="mt-4 text-sm leading-relaxed text-muted">
+            {job.autoAccept
+              ? `Auto-accept is on for ${who}. Anyone else has to message first.`
+              : "No auto-accept. Message the poster and they decide."}
+          </p>
+
+          {job.status === "filled" ? (
+            <p className="mt-3 text-sm">
+              Filled by <span className="font-semibold">{job.assigneeName}</span>.
+            </p>
+          ) : null}
+
+          {mine && job.status === "open" ? (
+            <form
+              className="mt-4 border-2 border-line bg-bg p-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setAccess(job.id, actor, auto, parseNames(names));
+                setSaved(true);
+              }}
+            >
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" checked={auto} onChange={(event) => setAuto(event.target.checked)} />
+                Auto-accept these usernames
+              </label>
+              <TextInput
+                value={names}
+                onChange={(event) => {
+                  setNames(event.target.value);
+                  setSaved(false);
+                }}
+                placeholder="voxedit, pitchdoc"
+                aria-label="Usernames who can accept instantly"
+                className="mt-3"
+                disabled={!auto}
+              />
+              <p className="mt-2 text-xs text-muted">Comma separated. Names have to match exactly.</p>
+              <GhostButton type="submit" className="mt-3">
+                {saved ? "Saved" : "Save list"}
+              </GhostButton>
+            </form>
+          ) : null}
+
+          {!mine && ownThread ? (
+            <div className="mt-4">
+              <MessageList threadId={ownThread.id} actorId={actor.id} />
+              {ownThread.status === "declined" ? <p className="mt-3 text-sm text-tan">They passed on this one.</p> : null}
+            </div>
+          ) : null}
+
+          {!mine && job.status === "open" && listed ? (
+            <form
+              className="mt-4 border-2 border-lime bg-bg p-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                claimJob(job.id, actor, claimAddress);
+              }}
+            >
+              <p className="text-sm font-semibold">You're on the list. You can take this without messaging.</p>
+              <FieldLabel htmlFor="claim-address">Payout address, if you have one</FieldLabel>
+              <TextInput
+                id="claim-address"
+                value={claimAddress}
+                onChange={(event) => setClaimAddress(event.target.value)}
+                placeholder="Optional"
+                autoComplete="off"
+                className="mt-2"
+              />
+              <PrimaryButton type="submit" className="mt-3">
+                Accept job
+              </PrimaryButton>
+            </form>
+          ) : null}
+
+          {!mine && job.status === "open" && !listed && ownThread?.status !== "declined" ? (
+            <div className="mt-4">
+              {ownThread ? null : (
+                <p className="text-sm text-muted">No form. A message starts the thread, and they accept or decline.</p>
+              )}
+              <Composer emphasis placeholder="I can do this pass…" onSend={(body) => sendMessage(job.id, actor, body)} />
+            </div>
+          ) : null}
+
+          {!mine && job.status === "open" && listed && ownThread?.status !== "accepted" ? (
+            <div className="mt-3">
+              {writing ? (
+                <Composer placeholder="Or write them first…" onSend={(body) => sendMessage(job.id, actor, body)} />
+              ) : (
+                <button type="button" onClick={() => setWriting(true)} className="text-sm font-semibold text-muted hover:text-fg">
+                  Message instead
+                </button>
+              )}
+            </div>
+          ) : null}
+
+          {mine ? (
+            <div className="mt-5 flex flex-col gap-3">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Messages</h3>
+              {threads.length === 0 ? (
+                <p className="text-sm text-muted">Nobody has written yet.</p>
+              ) : (
+                threads.map((thread) => (
+                  <OwnerThread key={thread.id} thread={thread} actor={actor} jobOpen={job.status === "open"} />
+                ))
+              )}
+            </div>
+          ) : null}
+
+          {job.status === "filled" && (mine || job.assigneeId === actor.id) ? <PayBlock job={job} actor={actor} /> : null}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void }) {
+  const postJob = useJobBoard((state) => state.postJob);
+  const [brief, setBrief] = useState("");
+  const [bounty, setBounty] = useState("25000");
+  const [length, setLength] = useState("");
+  const [turnaround, setTurnaround] = useState("today");
+  const [tags, setTags] = useState("");
+  const [auto, setAuto] = useState(false);
+  const [names, setNames] = useState("");
+  const [shot, setShot] = useState("");
+  const [shotBusy, setShotBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function onShot(file: File | undefined) {
+    if (!file) return;
+    setError("");
+    setShotBusy(true);
+    try {
+      setShot(await compressShot(file));
+    } catch (err) {
+      setShot("");
+      setError(err instanceof Error ? err.message : "Couldn't read that image.");
+    } finally {
+      setShotBusy(false);
+    }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (shotBusy) return;
+    const amount = Number(bounty);
+    if (brief.trim().length < 8) {
+      setError("Say what the pass actually is.");
+      return;
+    }
+    if (!Number.isFinite(amount) || amount < 1000 || amount > 500000) {
+      setError("Bounty stays between 1,000 and 500,000 sats.");
+      return;
+    }
+    const allow = parseNames(names);
+    if (auto && allow.length === 0) {
+      setError("Add at least one username, or turn auto-accept off.");
+      return;
+    }
+    postJob(actor, {
+      brief,
+      bountySats: amount,
+      length,
+      turnaround,
+      tags: parseNames(tags).slice(0, 3),
+      image: shot || undefined,
+      autoAccept: auto,
+      autoAcceptNames: allow,
+    });
+    onClose();
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 px-4">
+      <form onSubmit={submit} className="max-h-[90dvh] w-full max-w-lg overflow-y-auto border-2 border-line bg-surface p-5">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="font-display text-3xl font-bold">Post a job</h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="grid h-11 w-11 place-items-center border-2 border-line">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="mt-2 text-sm text-muted">
+          One bounty for one piece of the production, then it's done. People message you unless their username is on the list.
+        </p>
+        <div className="mt-4">
+          <FieldLabel htmlFor="job-brief">What you need</FieldLabel>
+          <textarea
+            id="job-brief"
+            value={brief}
+            onChange={(event) => setBrief(event.target.value)}
+            rows={4}
+            maxLength={280}
+            placeholder="need a melody over these 8 bars"
+            className={fieldClass}
+          />
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <FieldLabel htmlFor="job-bounty">Bounty, sats</FieldLabel>
+            <TextInput id="job-bounty" inputMode="numeric" value={bounty} onChange={(event) => setBounty(event.target.value)} />
+            <p className="mt-1 text-xs tabular-nums text-lime">
+              {Number.isFinite(Number(bounty)) && Number(bounty) > 0 ? formatBounty(Math.round(Number(bounty))) : "Enter a bounty in sats"}
+            </p>
+          </div>
+          <div>
+            <FieldLabel htmlFor="job-length">Length</FieldLabel>
+            <TextInput id="job-length" value={length} onChange={(event) => setLength(event.target.value)} placeholder="4 bars" />
+          </div>
+        </div>
+        <div className="mt-3">
+          <FieldLabel htmlFor="job-when">When</FieldLabel>
+          <select
+            id="job-when"
+            value={turnaround}
+            onChange={(event) => setTurnaround(event.target.value)}
+            className="h-11 w-full border-2 border-line bg-bg px-3 text-sm text-fg"
+          >
+            <option value="today">Today</option>
+            <option value="this week">This week</option>
+            <option value="whenever">Whenever</option>
+          </select>
+        </div>
+        <div className="mt-3">
+          <FieldLabel htmlFor="job-tags">Tags</FieldLabel>
+          <TextInput id="job-tags" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="Melody, Vocals, Beat" />
+        </div>
+        <div className="mt-3">
+          <FieldLabel htmlFor="job-shot">Screenshot</FieldLabel>
+          <input
+            id="job-shot"
+            type="file"
+            accept="image/*"
+            onChange={(event) => void onShot(event.target.files?.[0])}
+            className="block w-full text-sm text-muted file:mr-3 file:border-2 file:border-line file:bg-bg file:px-3 file:py-2 file:text-sm file:font-semibold file:text-fg"
+          />
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            Not mandatory. A screenshot is recommended — it gets more eyes on the post.
+          </p>
+          {shot ? (
+            <div className="mt-2">
+              <img src={shot} alt="" className="max-h-40 w-full border-2 border-line object-contain" />
+              <button type="button" onClick={() => setShot("")} className="mt-2 text-sm font-semibold text-muted hover:text-fg">
+                Remove image
+              </button>
+            </div>
+          ) : null}
+          {shotBusy ? <p className="mt-1 text-xs text-muted">Reading the image…</p> : null}
+        </div>
+        <label className="mt-4 flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={auto} onChange={(event) => setAuto(event.target.checked)} />
+          Auto-accept certain usernames
+        </label>
+        {auto ? (
+          <TextInput
+            value={names}
+            onChange={(event) => setNames(event.target.value)}
+            placeholder="voxedit, pitchdoc"
+            aria-label="Usernames who can accept instantly"
+            className="mt-2"
+          />
+        ) : null}
+        {error ? <p className="mt-3 text-sm text-tan">{error}</p> : null}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <PrimaryButton type="submit" disabled={shotBusy}>Post job</PrimaryButton>
+          <GhostButton type="button" onClick={onClose}>
+            Cancel
+          </GhostButton>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function JobBoard({ actor, accountName }: { actor: BoardActor; accountName: string }) {
+  const jobs = useJobBoard((state) => state.jobs);
+  const threads = useJobBoard((state) => state.threads);
+  const boardName = useJobBoard((state) => state.boardName);
+  const setBoardName = useJobBoard((state) => state.setBoardName);
+  const reset = useJobBoard((state) => state.reset);
+  const [filter, setFilter] = useState<FilterId>("all");
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [posting, setPosting] = useState(false);
+
+  useEffect(() => {
+    void useJobBoard.persist.rehydrate();
+  }, []);
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return jobs.filter((job) => {
+      if (filter === "open" && job.status !== "open") return false;
+      if (filter === "filled" && job.status !== "filled") return false;
+      if (filter === "auto" && !job.autoAccept) return false;
+      if (filter === "mine" && !ownsJob(job, actor.id)) return false;
+      if (!needle) return true;
+      const blob = [job.brief, job.posterName, job.tags.join(" "), String(job.bountySats)].join(" ").toLowerCase();
+      return blob.includes(needle);
+    });
+  }, [jobs, filter, query, actor.id]);
+
+  const selected = jobs.find((job) => job.id === selectedId) ?? null;
+  const named = Boolean(accountName);
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">One pass</p>
+          <h1 className="font-display text-4xl font-bold tracking-tight">Job Board</h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
+            For a quick turnaround on something specific. Hand off a piece of your project to an expert in your circle to get help on a critical part of the production — mixing, mastering, vocals, instrumentation, a beat, a melody, or whatever the session needs.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href="/why-sats.jpg"
+            download="why-sats.jpg"
+            className="inline-flex h-11 items-center justify-center border-2 border-line bg-surface px-4 text-sm font-bold text-fg press transition-[background-color,border-color,transform] duration-150 hover:border-indigo hover:bg-surface-2"
+          >
+            Download poster
+          </a>
+          <PrimaryButton type="button" onClick={() => setPosting(true)}>
+            Post a job
+          </PrimaryButton>
+        </div>
+      </div>
+
+      {named ? (
+        <p className="mt-4 text-sm text-muted">
+          On this board as <span className="font-semibold text-fg">{accountName}</span>. Auto-accept looks for that name.
+        </p>
+      ) : (
+        <div className="mt-4 max-w-xs">
+          <FieldLabel htmlFor="board-name">Your username</FieldLabel>
+          <TextInput
+            id="board-name"
+            value={boardName}
+            onChange={(event) => setBoardName(event.target.value)}
+            placeholder="voxedit"
+            autoComplete="off"
+          />
+          <p className="mt-1 text-xs text-muted">
+            Used for messages and auto-accept. Try voxedit to take the vocal mix without writing first.{" "}
+            <Link to="/sign-in" className="font-semibold text-lime">
+              Sign in
+            </Link>{" "}
+            to use your account name.
+          </p>
+        </div>
+      )}
+
+      <div className="mt-6 flex flex-col gap-3">
+        <TextInput
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search the board"
+          aria-label="Search the board"
+        />
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter jobs">
+          {FILTERS.map((item) => {
+            const active = filter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(item.id)}
+                className={cn(
+                  "h-11 border-2 px-3 text-sm font-bold",
+                  active ? "border-lime bg-lime text-ink" : "border-line bg-surface text-fg hover:border-indigo",
+                )}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <p className="text-sm text-muted">{visible.length} jobs</p>
+        <button type="button" onClick={() => reset()} className="text-sm font-semibold text-muted hover:text-fg">
+          Reset samples
+        </button>
+      </div>
+
+      {visible.length === 0 ? (
+        <p className="mt-6 text-sm text-muted">Nothing on the board matches.</p>
+      ) : (
+        <ul className="mt-3 grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {visible.map((job) => (
+            <JobCard
+              key={job.id}
+              job={job}
+              actor={actor}
+              selected={job.id === selectedId}
+              requests={threads.filter((thread) => thread.jobId === job.id && thread.status === "open").length}
+              onOpen={() => setSelectedId(job.id)}
+            />
+          ))}
+        </ul>
+      )}
+
+      {selected ? <JobDrawer job={selected} actor={actor} onClose={() => setSelectedId(null)} /> : null}
+      {posting ? <PostDialog actor={actor} onClose={() => setPosting(false)} /> : null}
+    </div>
+  );
+}

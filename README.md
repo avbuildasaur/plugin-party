@@ -30,6 +30,7 @@ The main loop is discovery: browse the catalog, follow plugins, read notes and g
 - See top contributors for the week, month, or all time.
 - Check the feed for rankings, notes, guides, clips, and sounds from every producer.
 - Turn on tipping from your profile and tip other producers in bitcoin.
+- Post or take a one-time job: a mix, a master, vocals, instrumentation, a beat, a melody, or any other piece of the production.
 
 ## Tipping with bitcoin
 
@@ -40,6 +41,14 @@ On your profile, the Tips section explains the wallet and has **Receive tips**. 
 Every note, guide, clip, and sound has a **Tip** button in the bottom-right of the card. If tipping is on, the dialog shows that producer’s QR and address: scan it with a bitcoin wallet, or copy the address. The payment goes straight to them. If tipping is off, the dialog says this creator has not enabled tipping, and that it can be turned on from the My profile page.
 
 The wallet runs in the browser on Bitcoin signet (Wavelength’s test network), not mainnet. The runtime is the Wavelength worker and wasm served from `/wavewalletdk/v0.2.1/`. The compressed wasm is in the repo. The uncompressed fallback is too large for GitHub and is generated locally only if the compressed file fails to load.
+
+## Job board
+
+One-time jobs for a specific piece of a production, with a quick turnaround. Hand a pass to someone in your circle: mixing, mastering, vocals, instrumentation, beatmaking, melody writing, or anything else in the session. Each post is a fixed bounty in sats, shown next to the dollar amount.
+
+A screenshot is optional. It is not required to post, and it is recommended — a picture of the loop or the session gets more eyes on the job.
+
+Open a card to message the poster. There is no formal application. They accept or decline. Usernames on that job’s auto-accept list can take it immediately.
 
 ## Gassing-up contributions
 
@@ -104,7 +113,7 @@ You’ll need a Supabase project configured for auth and the sounds bucket if yo
 
 Plugin Party started as a ranking tool. The live app is a place where producers find tools through the people and the music they already trust.
 
-In place now: a 96-plugin catalog, a public feed, Discord / email / wallet sign-in, a first step after a new sign-in (pick the plugins you already use, leave a note), notes, guides, clips, and sounds, gas points, super fire, personal rankings, streaks, a Top Contributors board, and bitcoin tipping through a Wavelength wallet on signet. Sign-in writes to the real account. There is no local test login.
+In place now: a 96-plugin catalog, a public feed, Discord / email / wallet sign-in, a first step after a new sign-in (pick the plugins you already use, leave a note), notes, guides, clips, and sounds, gas points, super fire, personal rankings, streaks, a Top Contributors board, a job board for one-time production passes, and bitcoin tipping through a Wavelength wallet on signet. Sign-in writes to the real account. There is no local test login.
 
 The feed is public while the pilot is small. Guests and signed-in producers see the same rankings, notes, guides, clips, and sounds. Two people with the same username stay two accounts; the feed tells them apart by id, not by name. When there are enough producers, switch the signed-in feed back to friends only and leave the public stream for guests.
 

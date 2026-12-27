@@ -1,7 +1,7 @@
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { AudioLines, Flame, LayoutGrid, Medal, Music2, Search, Trophy, Users } from "lucide-react";
+import { AudioLines, Briefcase, Flame, LayoutGrid, Medal, Music2, Search, Trophy, Users } from "lucide-react";
 import { currentUser, useParty } from "@/lib/store";
 import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
 import { accountAvatar, sessionLabel, signInMethodLabel, usernameError } from "@/lib/account-name";
@@ -13,13 +13,14 @@ const NAV = [
   { to: "/browse", label: "Browse", short: "Browse", icon: Search, exact: false },
   { to: "/feed", label: "Feed", short: "Feed", icon: AudioLines, exact: false },
   { to: "/friends", label: "Friends", short: "Friends", icon: Users, exact: false },
+  { to: "/jobs", label: "Job Board", short: "Jobs", icon: Briefcase, exact: false },
   { to: "/leaderboard", label: "Top Contributors", short: "Top", icon: Trophy, exact: false },
   { to: "/early", label: "Early Adopters", short: "Early", icon: Medal, exact: false },
   { to: "/streaks", label: "Streaks", short: "Streak", icon: Flame, exact: false },
   { to: "/about", label: "About", short: "About", icon: Music2, exact: false },
 ] as const;
 
-const GUEST_NAV = NAV.filter((item) => item.to === "/browse" || item.to === "/feed" || item.to === "/leaderboard" || item.to === "/early" || item.to === "/about");
+const GUEST_NAV = NAV.filter((item) => item.to === "/browse" || item.to === "/feed" || item.to === "/jobs" || item.to === "/leaderboard" || item.to === "/early" || item.to === "/about");
 
 function UsernamePrompt({ onSave }: { onSave: (name: string) => Promise<string | null> }) {
   const [value, setValue] = useState("");
@@ -151,7 +152,7 @@ function NavLink({
       to={to}
       className={cn(
         "nav-link group relative flex items-center gap-2.5 overflow-hidden",
-        compact ? "h-14 min-w-0 flex-1 flex-col justify-center gap-0.5 border-t-2 px-0.5" : "h-11 border-l-[3px] px-3",
+        compact ? "h-14 min-w-16 flex-1 shrink-0 flex-col justify-center gap-0.5 border-t-2 px-1" : "h-11 border-l-[3px] px-3",
         active
           ? "nav-link-active border-lime bg-surface text-fg"
           : "border-transparent text-muted hover:border-lime/50 hover:bg-surface-2 hover:text-lime",
@@ -243,7 +244,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh overflow-x-clip bg-bg text-fg">
       <div className="mx-auto flex w-full max-w-6xl">
-        <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r-2 border-line px-4 py-6 md:flex">
+        <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col overflow-y-auto border-r-2 border-line px-4 py-6 md:flex">
           <Wordmark to={home} />
           <p className="mt-1 text-xs text-muted">Discover new plugins with friends</p>
           <nav className="mt-8 flex flex-col gap-1">
@@ -277,9 +278,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </div>
       {needsName ? <UsernamePrompt onSave={setDisplayName} /> : null}
-      <nav
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden"
-      >
+      <nav className="nav-scroll fixed inset-x-0 bottom-0 z-30 flex overflow-x-auto border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden">
         {nav.map((item) => (
           <NavLink key={item.to} {...item} compact />
         ))}

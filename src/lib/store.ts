@@ -42,6 +42,7 @@ interface PartyState {
   plugins: Plugin[];
   feed: FeedItem[];
   currentUserId: string;
+  profilesLoaded: boolean;
   activeCategory: Category;
   priceFilter: PriceFilter;
   switchUser: (id: string) => void;
@@ -127,6 +128,7 @@ export const useParty = create<PartyState>()(
       plugins: [],
       feed: [],
       currentUserId: "",
+      profilesLoaded: false,
       activeCategory: "utility",
       priceFilter: "all",
       switchUser: (id) => {
@@ -166,7 +168,7 @@ export const useParty = create<PartyState>()(
         const signedInId = profile && isAccountId(profile.id) ? profile.id : null;
         const first = await fetchParty();
         if (!first || ticket !== refreshTicket) return;
-        set(partyView(first, signedInId));
+        set({ ...partyView(first, signedInId), profilesLoaded: true });
         if (!signedInId || ticket !== refreshTicket) return;
         await upsertProfile({
           id: signedInId,
@@ -180,7 +182,7 @@ export const useParty = create<PartyState>()(
         if (ticket !== refreshTicket) return;
         const snap = await fetchParty();
         if (!snap || ticket !== refreshTicket) return;
-        set(partyView(snap, signedInId));
+        set({ ...partyView(snap, signedInId), profilesLoaded: true });
       },
       setActiveCategory: (category) => set({ activeCategory: category }),
       setPriceFilter: (filter) => set({ priceFilter: filter }),

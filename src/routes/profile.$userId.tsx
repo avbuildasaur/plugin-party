@@ -4,7 +4,7 @@ import { Shell, AccountLinks } from "@/components/shell";
 import { SolanaTip } from "@/components/solana-tip";
 import { ReceiveTips } from "@/components/receive-tips";
 import { Avatar, cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
-import { uploadAvatar } from "@/lib/remote";
+import { isRealProfile, uploadAvatar } from "@/lib/remote";
 import { contributorPoints, totalRanked } from "@/lib/social";
 import { useParty } from "@/lib/store";
 import { formatBounty, useJobBoard } from "@/lib/job-board";
@@ -44,6 +44,7 @@ function ProfilePage() {
   const jobs = useJobBoard((state) => state.jobs);
   const chains = useParty((state) => state.chains ?? []);
   const currentUserId = useParty((state) => state.currentUserId);
+  const profilesLoaded = useParty((state) => state.profilesLoaded);
   const setBehindTheScenes = useParty((state) => state.setBehindTheScenes);
   const updateProfile = useParty((state) => state.updateProfile);
   const saveChains = useParty((state) => state.saveChains);
@@ -104,7 +105,31 @@ function ProfilePage() {
 
   const postedJobs = jobs.filter((job) => job.posterId === userId);
   const completedJobs = jobs.filter((job) => job.status === "filled" && job.assigneeId === userId);
-  const name = person?.name && person.name !== "You" ? person.name : userId;
+  const missing = !isRealProfile(userId) || (profilesLoaded && !person);
+
+  if (missing) {
+    return (
+      <Shell>
+        <div className="mx-auto max-w-3xl">
+          <h1 className="font-display text-4xl font-bold tracking-tight">No profile here</h1>
+          <p className="mt-2 text-sm text-muted">That link isn't a signed-in producer.</p>
+          <Link to="/feed" className="mt-4 inline-block text-sm font-semibold text-lime">
+            Back to the feed
+          </Link>
+        </div>
+      </Shell>
+    );
+  }
+
+  if (!person) {
+    return (
+      <Shell>
+        <p className="text-sm text-muted">Loading…</p>
+      </Shell>
+    );
+  }
+
+  const name = person.name && person.name !== "You" ? person.name : "Producer";
 
   return (
     <Shell>

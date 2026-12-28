@@ -14,6 +14,11 @@ export function isAccountId(id: string): boolean {
   return ACCOUNT_ID.test(id);
 }
 
+/** A profile URL is only for an account that signed in. Sample names are not. */
+export function isRealProfile(id: string): boolean {
+  return isAccountId(id) && !isMockAccount(id);
+}
+
 const JOIN_MARK = /^\[joined:(\d{10,})\]\n?/;
 const WAVE_MARK = /^\[wave:([a-zA-Z0-9]+)\]\n?/;
 const WAVE_OFF = /^\[waveoff\]\n?/;

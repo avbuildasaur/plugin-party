@@ -11,6 +11,7 @@ import { JobSound } from "@/components/job-board";
 import type { SongDay } from "@/lib/song-day";
 import { supabase } from "@/lib/supabase";
 import { isMockAccount } from "@/lib/mock-accounts";
+import { isRealProfile } from "@/lib/remote";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { CATEGORY_LABEL } from "@/lib/types";
 
@@ -302,7 +303,7 @@ function FeedPage() {
 
               if (item.kind === "job") {
                 const who = item.job.posterName || "Someone";
-                const posterId = item.job.posterId && item.job.posterId !== "me" && item.job.posterId !== "guest" ? item.job.posterId : "";
+                const posterId = isRealProfile(item.job.posterId) ? item.job.posterId : "";
                 return (
                   <li key={item.id} className="relative border-2 border-line bg-surface px-4 py-3 pb-14 hover:border-tan">
                     <div className="absolute bottom-3 right-3 z-10">

@@ -14,13 +14,19 @@ Tips are separate from a bounty. Every account can open a bitcoin wallet in the 
 
 ## How it works
 
-1. **Post or take a job.** Hand off one piece of a song. Message the poster, or take it if your name is on their list. They accept or decline. No application form.
-2. **The bounty.** A fixed amount, shown in sats and dollars. Paid directly, in bitcoin. Plugin Party never holds it.
-3. **Open the feed.** Jobs, plugins, songs, and the rest. Same list signed in or not.
-4. **Share the game.** A note, a guide, a clip, a sound, or a ranking on the plugins you use.
-5. **Song of the day.** Once a day. A SoundCloud, Bandcamp, or Audius link plays in the post. Other song links are refused. Or upload a sound up to 42 MB and it streams from the feed.
-6. **Get tipped.** The bitcoin wallet on your profile, a Solana address if you signed in with Solana, or a Venmo, Cash App, or any other link. The one you put first is the QR people see. The rest stay listed under it.
-7. **Gas it up.** A job or a song of the day is 5 points. A guide is 3. A note, clip, sound, or ranking is 1. You can't gas up your own post from the flame. Top Contributors is the top 10. Early Adopters is the first 10 accounts. A streak day is any day you post a job, take one, finish one, share a song, or post on a plugin.
+A new visit opens the feed. No account yet. The feed, the job board, and the plugin catalog can all be read without signing in.
+
+Sign in when you want to post, take a job, or gas something up. Discord, an email magic link, or a Solana wallet. None of them ask for a password. If you don't have a username yet, you pick one before anything else. That name is your profile.
+
+Sign in from a page and you come back to that page. A first sign-in with nowhere to return to opens Start. Pick plugins you already use, then you can leave a short note on one. Both steps can be skipped. The first plugin in a category lands at #1. Another in that same category waits until you rank it.
+
+The job board lists open jobs only. Auto-accept shows the open jobs that list your username. Those you can take immediately. Every other job starts with a message. The poster accepts or declines. There is no application form. A job can include a sound so people can hear the part: a SoundCloud, Bandcamp, or Audius link, or an upload up to 42 MB. A screenshot is optional.
+
+Song of the day is once a day, from the feed. Same three links, or an upload up to 42 MB. It lands on the feed and counts toward a streak.
+
+Tips are separate from a bounty. On your profile, set up the bitcoin wallet, or list Venmo, Cash App, or any other link. Sign in with Solana and that wallet is listed too. The method you put first is the QR people see.
+
+Gas marks the work. A job or a song of the day is 5 points. A guide is 3. A note, clip, sound, or ranking is 1. You can't gas up your own post from the flame. Top Contributors is the top 10. Early Adopters is the first 10 accounts. A streak day is any day you post a job, take one, finish one, share a song, or post on a plugin.
 
 ## Job board
 

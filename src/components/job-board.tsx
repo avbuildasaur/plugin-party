@@ -18,19 +18,11 @@ import {
   type BoardThread,
   type JobHear,
 } from "@/lib/job-board";
-import { uploadReferenceSound, soundPublicUrl } from "@/lib/remote";
+import { uploadReferenceSound, soundPublicUrl, isRealProfile } from "@/lib/remote";
 import { rememberReturn } from "@/lib/return-to";
 import { SONG_MAX_BYTES, isAudioFile, prepareSongLink, songFileTitle } from "@/lib/song-day";
 
-type FilterId = "all" | "open" | "auto" | "mine" | "filled";
-
-const FILTERS: { id: FilterId; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "open", label: "Open" },
-  { id: "auto", label: "Auto-accept" },
-  { id: "mine", label: "Mine" },
-  { id: "filled", label: "Filled" },
-];
+type FilterId = "all" | "auto";
 
 const fieldClass = "w-full border-2 border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted";
 
@@ -98,8 +90,7 @@ function readSound(file: File): Promise<BoardAudio> {
 }
 
 function posterProfileId(id: string): string | null {
-  if (!id || id === "me" || id === "guest") return null;
-  return id;
+  return isRealProfile(id) ? id : null;
 }
 
 function JobCard({
@@ -958,15 +949,13 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return jobs.filter((job) => {
-      if (filter === "open" && job.status !== "open") return false;
-      if (filter === "filled" && job.status !== "filled") return false;
-      if (filter === "auto" && !job.autoAccept) return false;
-      if (filter === "mine" && !ownsJob(job, actor.id)) return false;
+      if (job.status !== "open") return false;
+      if (filter === "auto" && !onAutoList(job, actor.name)) return false;
       if (!needle) return true;
       const blob = [job.brief, job.posterName, job.tags.join(" "), String(job.bountySats)].join(" ").toLowerCase();
       return blob.includes(needle);
     });
-  }, [jobs, filter, query, actor.id]);
+  }, [jobs, filter, query, actor.name]);
 
   const selected = jobs.find((job) => job.id === selectedId) ?? null;
 
@@ -1001,23 +990,17 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
           aria-label="Search the board"
         />
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter jobs">
-          {FILTERS.map((item) => {
-            const active = filter === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setFilter(item.id)}
-                className={cn(
-                  "h-11 border-2 px-3 text-sm font-bold",
-                  active ? "border-lime bg-lime text-ink" : "border-line bg-surface text-fg hover:border-indigo",
-                )}
-              >
-                {item.label}
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            aria-pressed={filter === "auto"}
+            onClick={() => setFilter((current) => (current === "auto" ? "all" : "auto"))}
+            className={cn(
+              "h-11 border-2 px-3 text-sm font-bold",
+              filter === "auto" ? "border-lime bg-lime text-ink" : "border-line bg-surface text-fg hover:border-indigo",
+            )}
+          >
+            Auto-accept
+          </button>
         </div>
       </div>
 

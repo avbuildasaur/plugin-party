@@ -11,6 +11,7 @@ create table if not exists public.jobs (
   turnaround text not null default '',
   tags text[] not null default '{}',
   image text,
+  hear jsonb,
   auto_accept boolean not null default false,
   auto_accept_names text[] not null default '{}',
   status text not null default 'open' check (status in ('open', 'filled')),

@@ -1,4 +1,4 @@
-import type { BoardJob, BoardMessage, BoardThread } from "@/lib/job-board";
+import type { BoardJob, BoardMessage, BoardThread, JobHear } from "@/lib/job-board";
 import { isAccountId } from "@/lib/remote";
 import { supabase } from "@/lib/supabase";
 
@@ -12,6 +12,7 @@ interface JobRow {
   turnaround: string;
   tags: string[] | null;
   image: string | null;
+  hear: JobHear | null;
   auto_accept: boolean;
   auto_accept_names: string[] | null;
   status: "open" | "filled";
@@ -40,6 +41,24 @@ interface MessageRow {
   created_at: string;
 }
 
+function cleanHear(hear: JobHear | null | undefined): JobHear | undefined {
+  if (!hear) return undefined;
+  const title = hear.title?.trim().slice(0, 80) || "Sound";
+  if (hear.via === "link" && hear.embed?.startsWith("https://")) {
+    return {
+      via: "link",
+      title,
+      page: hear.page?.startsWith("http") ? hear.page : undefined,
+      embed: hear.embed,
+      height: hear.height,
+    };
+  }
+  if (hear.via === "file" && hear.path && !hear.path.includes("..")) {
+    return { via: "file", title, path: hear.path };
+  }
+  return undefined;
+}
+
 function stamp(value: string): number {
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : Date.now();
@@ -60,6 +79,7 @@ export function jobRow(job: BoardJob) {
     turnaround: job.turnaround,
     tags: job.tags,
     image: job.image ?? null,
+    hear: cleanHear(job.hear) ?? null,
     auto_accept: job.autoAccept,
     auto_accept_names: job.autoAcceptNames,
     status: job.status,
@@ -83,6 +103,7 @@ function fromJob(row: JobRow): BoardJob {
     turnaround: row.turnaround,
     tags: row.tags ?? [],
     image: row.image ?? undefined,
+    hear: cleanHear(row.hear),
     autoAccept: row.auto_accept,
     autoAcceptNames: row.auto_accept_names ?? [],
     status: row.status,

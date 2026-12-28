@@ -301,8 +301,8 @@ function FeedPage() {
               }
 
               if (item.kind === "job") {
-                const who = item.job.posterId === "me" ? "Sample inbox" : actor?.name?.trim() || item.job.posterName;
-                const posterId = item.job.posterId !== "me" && item.job.posterId !== "guest" ? item.userId : "";
+                const who = item.job.posterName || "Someone";
+                const posterId = item.job.posterId && item.job.posterId !== "me" && item.job.posterId !== "guest" ? item.job.posterId : "";
                 return (
                   <li key={item.id} className="relative border-2 border-line bg-surface px-4 py-3 pb-14 hover:border-tan">
                     <div className="absolute bottom-3 right-3 z-10">

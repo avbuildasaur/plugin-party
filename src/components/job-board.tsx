@@ -60,9 +60,8 @@ async function compressShot(file: File): Promise<string> {
   return data;
 }
 
-function posterLabel(job: BoardJob, actor: BoardActor): string {
-  if (ownsJob(job, actor.id)) return actor.name || "You";
-  return job.posterName;
+function posterLabel(job: BoardJob): string {
+  return job.posterName || "Someone";
 }
 
 function readSound(file: File): Promise<BoardAudio> {
@@ -118,7 +117,7 @@ function JobCard({
 }) {
   const mine = ownsJob(job, actor.id);
   const posterId = posterProfileId(job.posterId);
-  const label = posterLabel(job, actor);
+  const label = posterLabel(job);
   return (
     <li
       className={cn(
@@ -162,7 +161,7 @@ function JobCard({
             <span className="min-w-0">
               <span className="block truncate text-sm font-semibold">
                 {label}
-                {job.posterId === "me" ? <span className="font-normal text-muted"> · sample inbox</span> : null}
+                {mine ? <span className="font-normal text-muted"> · your post</span> : null}
               </span>
               <span className="block truncate text-xs text-muted">{[job.length, job.turnaround].filter(Boolean).join(" · ")}</span>
             </span>
@@ -486,16 +485,16 @@ function JobDrawer({
                 params={{ userId: job.posterId }}
                 className="flex min-w-0 items-center gap-2 hover:text-lime"
               >
-                <Avatar name={posterLabel(job, actor)} seed={job.posterId} className="h-8 w-8" />
+                <Avatar name={posterLabel(job)} seed={job.posterId} className="h-8 w-8" />
                 <p className="truncate text-sm font-semibold">
-                  {posterLabel(job, actor)}
+                  {posterLabel(job)}
                   {mine ? <span className="font-normal text-muted"> · your post</span> : null}
                 </p>
               </Link>
             ) : (
               <>
-                <Avatar name={posterLabel(job, actor)} seed={job.posterId} className="h-8 w-8" />
-                <p className="text-sm font-semibold">{job.posterId === "me" ? "Sample inbox" : posterLabel(job, actor)}</p>
+                <Avatar name={posterLabel(job)} seed={job.posterId} className="h-8 w-8" />
+                <p className="text-sm font-semibold">{posterLabel(job)}</p>
               </>
             )}
           </div>
@@ -936,7 +935,6 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
 export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boolean }) {
   const jobs = useJobBoard((state) => state.jobs);
   const threads = useJobBoard((state) => state.threads);
-  const reset = useJobBoard((state) => state.reset);
   const [filter, setFilter] = useState<FilterId>("all");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -1015,9 +1013,6 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
 
       <div className="mt-4 flex items-center justify-between gap-3">
         <p className="text-sm text-muted">{visible.length} jobs</p>
-        <button type="button" onClick={() => reset()} className="text-sm font-semibold text-muted hover:text-fg">
-          Reset samples
-        </button>
       </div>
 
       {visible.length === 0 ? (

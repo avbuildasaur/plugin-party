@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { useParty } from "./store";
 
 export type JobStatus = "open" | "filled";
@@ -7,7 +7,6 @@ export type ThreadStatus = "open" | "accepted" | "declined";
 
 export interface BoardJob {
   id: string;
-  /** "me" is the sample post owned by whoever is using this device. */
   posterId: string;
   posterName: string;
   brief: string;
@@ -67,8 +66,51 @@ export interface BoardActor {
   name: string;
 }
 
-const HOUR = 60 * 60 * 1000;
-const NOW = Date.UTC(2026, 11, 26, 18, 0, 0);
+const SAMPLE_JOB_IDS = new Set([
+  "vocal-4",
+  "drum-bus",
+  "bass-di",
+  "harmonies",
+  "cold-open",
+  "plate",
+  "sidechain",
+  "match-eq",
+  "acoustic-clicks",
+  "reel-master",
+  "adlib-chop",
+  "phase-fix",
+]);
+const SAMPLE_POSTER_IDS = new Set([
+  "me",
+  "mira",
+  "low-lane",
+  "stack-s",
+  "roomtone",
+  "tail-note",
+  "pad-kick",
+  "ref-chorus",
+  "fret-noise",
+  "reel-cut",
+  "adlib-hook",
+  "double-mic",
+]);
+
+export function ownsJob(job: BoardJob, actorId: string): boolean {
+  return Boolean(actorId) && actorId !== "me" && job.posterId === actorId;
+}
+
+function isSampleJob(job: BoardJob): boolean {
+  return SAMPLE_JOB_IDS.has(job.id) || job.posterId === "me" || SAMPLE_POSTER_IDS.has(job.posterId);
+}
+
+function stripSamples(state: { jobs?: BoardJob[]; threads?: BoardThread[]; messages?: BoardMessage[] }) {
+  const jobs = (state.jobs ?? []).filter((job) => !isSampleJob(job));
+  const jobIds = new Set(jobs.map((job) => job.id));
+  const threads = (state.threads ?? []).filter((thread) => jobIds.has(thread.jobId));
+  const threadIds = new Set(threads.map((thread) => thread.id));
+  const messages = (state.messages ?? []).filter((message) => threadIds.has(message.threadId));
+  return { jobs, threads, messages };
+}
 
 export function normalizeName(value: string): string {
   return value.trim().replace(/^@+/, "").toLowerCase();
@@ -136,227 +178,11 @@ export function onAutoList(job: BoardJob, name: string): boolean {
   return job.autoAcceptNames.some((item) => normalizeName(item) === key);
 }
 
-export function ownsJob(job: BoardJob, actorId: string): boolean {
-  return job.posterId === "me" || job.posterId === actorId;
-}
-
-function seedJobs(): BoardJob[] {
-  return [
-    {
-      id: "vocal-4",
-      posterId: "mira",
-      posterName: "mira.wav",
-      brief: "hey can you help me with the autotune for my vocal mixing on this 4 bar loop",
-      bountySats: 50000,
-      length: "4 bars",
-      turnaround: "today",
-      tags: ["Autotune", "Vocals"],
-      autoAccept: true,
-      autoAcceptNames: ["voxedit", "pitchdoc"],
-      status: "open",
-      createdAt: NOW - HOUR,
-    },
-    {
-      id: "drum-bus",
-      posterId: "me",
-      posterName: "You",
-      brief: "need a second set of ears on the drum bus. glue and a little saturation, nothing that pumps.",
-      bountySats: 28000,
-      length: "8 bars",
-      turnaround: "today",
-      tags: ["Drums", "Glue"],
-      autoAccept: true,
-      autoAcceptNames: ["nico.kicks"],
-      status: "open",
-      createdAt: NOW - 2 * HOUR,
-    },
-    {
-      id: "bass-di",
-      posterId: "low-lane",
-      posterName: "low.lane",
-      brief: "can you reamp this bass DI? one chorus, dry and wet split.",
-      bountySats: 42000,
-      length: "one chorus",
-      turnaround: "this week",
-      tags: ["Bass", "Reamp"],
-      autoAccept: true,
-      autoAcceptNames: ["amp.room"],
-      status: "open",
-      createdAt: NOW - 3 * HOUR,
-    },
-    {
-      id: "harmonies",
-      posterId: "stack-s",
-      posterName: "stack.s",
-      brief: "three harmony takes are fighting each other. nudge the pitch, don't sand off the performance.",
-      bountySats: 75000,
-      length: "one chorus",
-      turnaround: "this week",
-      tags: ["Harmonies", "Pitch"],
-      autoAccept: false,
-      autoAcceptNames: [],
-      status: "open",
-      createdAt: NOW - 5 * HOUR,
-    },
-    {
-      id: "cold-open",
-      posterId: "roomtone",
-      posterName: "roomtone",
-      brief: "lay a melody on this 8 bar loop. simple, in key, something I can sing back.",
-      bountySats: 15000,
-      length: "8 bars",
-      turnaround: "today",
-      tags: ["Melody"],
-      autoAccept: true,
-      autoAcceptNames: ["edit.fast"],
-      status: "open",
-      createdAt: NOW - 6 * HOUR,
-    },
-    {
-      id: "plate",
-      posterId: "tail-note",
-      posterName: "tail.note",
-      brief: "print a plate on the lead vocal and bounce the wet stem only.",
-      bountySats: 20000,
-      length: "one chorus",
-      turnaround: "today",
-      tags: ["Vocal", "Reverb"],
-      autoAccept: false,
-      autoAcceptNames: [],
-      status: "open",
-      createdAt: NOW - 8 * HOUR,
-    },
-    {
-      id: "sidechain",
-      posterId: "pad-kick",
-      posterName: "pad.kick",
-      brief: "program hats and a snare pocket for this loop. kick stays. don't overfill it.",
-      bountySats: 30000,
-      length: "16 bars",
-      turnaround: "today",
-      tags: ["Beat", "Drums"],
-      autoAccept: true,
-      autoAcceptNames: ["duck.session"],
-      status: "open",
-      createdAt: NOW - 10 * HOUR,
-    },
-    {
-      id: "match-eq",
-      posterId: "ref-chorus",
-      posterName: "ref.chorus",
-      brief: "match-EQ my vocal to the reference I dropped in. one chorus, and send the curve if you can.",
-      bountySats: 45000,
-      length: "one chorus",
-      turnaround: "this week",
-      tags: ["EQ", "Vocal"],
-      autoAccept: false,
-      autoAcceptNames: [],
-      status: "open",
-      createdAt: NOW - 12 * HOUR,
-    },
-    {
-      id: "acoustic-clicks",
-      posterId: "fret-noise",
-      posterName: "fret.noise",
-      brief: "clean the clicks and fret squeak on this acoustic. leave the room in.",
-      bountySats: 18000,
-      length: "8 bars",
-      turnaround: "today",
-      tags: ["Acoustic", "Restore"],
-      autoAccept: true,
-      autoAcceptNames: ["foley.fix"],
-      status: "open",
-      createdAt: NOW - 14 * HOUR,
-    },
-    {
-      id: "reel-master",
-      posterId: "reel-cut",
-      posterName: "reel.cut",
-      brief: "master a 60-second reel to -14 LUFS. no extra width. Youlean should agree.",
-      bountySats: 60000,
-      length: "60 seconds",
-      turnaround: "this week",
-      tags: ["Master", "LUFS"],
-      autoAccept: true,
-      autoAcceptNames: ["youlean", "loudmax"],
-      status: "open",
-      createdAt: NOW - 16 * HOUR,
-    },
-    {
-      id: "adlib-chop",
-      posterId: "adlib-hook",
-      posterName: "adlib.hook",
-      brief: "chop this vocal adlib into a 2-bar hook. weird is welcome.",
-      bountySats: 35000,
-      length: "2 bars",
-      turnaround: "today",
-      tags: ["Chop", "Vocal"],
-      autoAccept: false,
-      autoAcceptNames: [],
-      status: "open",
-      createdAt: NOW - 20 * HOUR,
-    },
-    {
-      id: "phase-fix",
-      posterId: "double-mic",
-      posterName: "double.mic",
-      brief: "the two mics on this acoustic are out of phase. line them up and send both.",
-      bountySats: 22000,
-      length: "4 bars",
-      turnaround: "done",
-      tags: ["Phase", "Acoustic"],
-      autoAccept: true,
-      autoAcceptNames: ["phase.lock"],
-      status: "filled",
-      assigneeId: "phase-lock",
-      assigneeName: "phase.lock",
-      createdAt: NOW - 26 * HOUR,
-    },
-  ];
-}
-
-function seedThreads(): BoardThread[] {
-  return [
-    { id: "thread-lina", jobId: "drum-bus", workerId: "lina-vox", workerName: "lina.vox", status: "open" },
-    { id: "thread-room", jobId: "drum-bus", workerId: "room-mode", workerName: "room.mode", status: "open" },
-    { id: "thread-phase", jobId: "phase-fix", workerId: "phase-lock", workerName: "phase.lock", status: "accepted" },
-  ];
-}
-
-function seedMessages(): BoardMessage[] {
-  return [
-    {
-      id: "msg-lina",
-      threadId: "thread-lina",
-      authorId: "lina-vox",
-      authorName: "lina.vox",
-      body: "i can do the drum bus tonight. i'll keep the snare crack and just tuck the room.",
-      createdAt: NOW - 90 * 60 * 1000,
-    },
-    {
-      id: "msg-room",
-      threadId: "thread-room",
-      authorId: "room-mode",
-      authorName: "room.mode",
-      body: "down for a lighter touch. i reach for The Glue, not a limiter.",
-      createdAt: NOW - 70 * 60 * 1000,
-    },
-    {
-      id: "msg-phase",
-      threadId: "thread-phase",
-      authorId: "phase-lock",
-      authorName: "phase.lock",
-      body: "on the list, so I grabbed it. aligning the pair now.",
-      createdAt: NOW - 24 * HOUR,
-    },
-  ];
-}
-
 function freshBoard() {
   return {
-    jobs: seedJobs(),
-    threads: seedThreads(),
-    messages: seedMessages(),
+    jobs: [] as BoardJob[],
+    threads: [] as BoardThread[],
+    messages: [] as BoardMessage[],
     boardName: "",
   };
 }
@@ -640,8 +466,33 @@ export const useJobBoard = create<JobBoardState>()(
       reset: () => set(freshBoard()),
     }),
     {
-      name: "plugin-party-jobs-v2",
+      name: "plugin-party-jobs-v3",
       skipHydration: true,
+      storage: createJSONStorage(() => ({
+        getItem: (name) => {
+          if (typeof localStorage === "undefined") return null;
+          const current = localStorage.getItem(name);
+          const raw = current ?? localStorage.getItem("plugin-party-jobs-v2");
+          if (!raw) return null;
+          try {
+            const parsed = JSON.parse(raw) as { state?: { jobs?: BoardJob[]; threads?: BoardThread[]; messages?: BoardMessage[]; boardName?: string } };
+            const cleaned = stripSamples(parsed.state ?? {});
+            const next = JSON.stringify({ ...parsed, state: { ...parsed.state, ...cleaned } });
+            if (!current || next !== raw) localStorage.setItem(name, next);
+            return next;
+          } catch {
+            return raw;
+          }
+        },
+        setItem: (name, value) => {
+          if (typeof localStorage === "undefined") return;
+          localStorage.setItem(name, value);
+        },
+        removeItem: (name) => {
+          if (typeof localStorage === "undefined") return;
+          localStorage.removeItem(name);
+        },
+      })),
       partialize: (state) => ({
         ...state,
         messages: state.messages.map((message) =>

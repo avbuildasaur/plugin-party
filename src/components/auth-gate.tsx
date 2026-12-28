@@ -135,7 +135,7 @@ export function AuthGate() {
 
         {error ? <p className="mt-4 text-sm font-medium text-tan">{error}</p> : null}
         <p className="mt-5 text-sm text-muted">
-          Discord and Solana sign-in never ask for a password. On a phone, Discord opens in the app when it is installed and uses the account already signed in there. Solana sign-in uses a message signature only. Use Phantom.
+          Discord and Solana sign-in never ask for a password. On a phone, Discord opens in the app when it is installed and uses the account already signed in there. Solana sign-in uses a message signature only.
         </p>
         <p className="mt-3 text-sm text-muted">
           New here?{" "}

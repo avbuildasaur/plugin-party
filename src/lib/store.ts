@@ -381,7 +381,8 @@ export const useParty = create<PartyState>()(
       addPluginGuide: (pluginId, title, body) => {
         const text = body.trim();
         const heading = title.trim();
-        if (!text || !heading) return Promise.resolve("Write a title and a guide.");
+        const words = text ? text.split(/\s+/).length : 0;
+        if (!heading || words < 200) return Promise.resolve("Guides need more room than a note. Write at least 200 words.");
         const guide: PluginGuide = {
           id: crypto.randomUUID(),
           pluginId,

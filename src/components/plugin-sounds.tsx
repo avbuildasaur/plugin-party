@@ -21,7 +21,7 @@ type Sound = {
 };
 
 const BUCKET = "sounds";
-const MAX_CLIP_SECONDS = 20;
+const MAX_CLIP_SECONDS = 30;
 
 export function PluginSounds({
   pluginId,
@@ -219,8 +219,7 @@ function UtilityUse({
               id="plugin-note"
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Liked the correlation meter. Didn't love the default scale. I leave it open on the master."
-              className="min-h-28 w-full border-2 border-line bg-bg px-3 py-2 text-sm leading-relaxed text-fg placeholder:text-muted"
+              className="min-h-28 w-full border-2 border-line bg-bg px-3 py-2 text-sm leading-relaxed text-fg"
             />
             <PrimaryButton type="submit" disabled={!note.trim()} className="self-start">
               Post note
@@ -271,18 +270,16 @@ function UtilityUse({
               id="guide-title"
               value={guideTitle}
               onChange={(event) => setGuideTitle(event.target.value)}
-              placeholder="How I read a mix with this"
             />
             <FieldLabel htmlFor="guide-body">Guide</FieldLabel>
             <textarea
               id="guide-body"
               value={guideBody}
               onChange={(event) => setGuideBody(event.target.value)}
-              placeholder="Start with the problem you were solving, then the moves you actually make, then what still annoys you."
-              className="min-h-72 w-full border-2 border-line bg-bg px-3 py-3 text-base leading-relaxed text-fg placeholder:text-muted"
+              className="min-h-72 w-full border-2 border-line bg-bg px-3 py-3 text-base leading-relaxed text-fg"
             />
             <PrimaryButton type="submit" disabled={!guideTitle.trim() || !guideBody.trim()} className="self-start">
-              Publish guide · 3 pts
+              Publish guide
             </PrimaryButton>
           </form>
         ) : (

@@ -4,6 +4,7 @@ import { maxComparisons, nextOpponent } from "@/lib/ranking";
 import { PluginArt, PluginBlurb } from "@/components/ui";
 import { useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { rememberReturn } from "@/lib/return-to";
 import { CATEGORY_LABEL, type Plugin } from "@/lib/types";
 import type { RankEntry } from "@/lib/types";
 
@@ -23,7 +24,10 @@ function RankPage() {
   if (loading) {
     return <main className="grid min-h-dvh place-items-center bg-bg text-sm text-muted">Loading…</main>;
   }
-  if (!account) return <Navigate to="/sign-in" replace />;
+  if (!account) {
+    rememberReturn();
+    return <Navigate to="/sign-in" replace />;
+  }
 
   if (!plugin || !user) {
     return (

@@ -16,7 +16,11 @@ import {
   type BoardAudio,
   type BoardJob,
   type BoardThread,
+  type JobHear,
 } from "@/lib/job-board";
+import { uploadReferenceSound, soundPublicUrl } from "@/lib/remote";
+import { rememberReturn } from "@/lib/return-to";
+import { SONG_MAX_BYTES, isAudioFile, prepareSongLink, songFileTitle } from "@/lib/song-day";
 
 type FilterId = "all" | "open" | "auto" | "mine" | "filled";
 
@@ -139,6 +143,7 @@ function JobCard({
           ))}
         </span>
       </button>
+      <JobSound job={job} className="px-4" />
       <div className="mt-auto flex items-center gap-2 px-4 pb-4 pt-4">
         {posterId ? (
           <Link to="/profile/$userId" params={{ userId: posterId }} className="flex min-w-0 items-center gap-2 hover:text-lime">
@@ -473,6 +478,7 @@ function JobDrawer({
             {job.brief}
           </h2>
           {job.image ? <img src={job.image} alt="" className="mt-4 w-full border-2 border-line object-contain" /> : null}
+          <JobSound job={job} />
           <div className="mt-4 flex items-center gap-2">
             {posterProfileId(job.posterId) ? (
               <Link
@@ -652,7 +658,11 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
   const [names, setNames] = useState("");
   const [shot, setShot] = useState("");
   const [shotBusy, setShotBusy] = useState(false);
+  const [hearMode, setHearMode] = useState<"link" | "file">("link");
+  const [hearLink, setHearLink] = useState("");
+  const [hearFile, setHearFile] = useState<File | null>(null);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   async function onShot(file: File | undefined) {
     if (!file) return;
@@ -668,9 +678,9 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
     }
   }
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    if (shotBusy) return;
+    if (shotBusy || busy) return;
     const raw = Number(bounty);
     const amount = unit === "usd" ? satsFromUsd(raw) : Math.round(raw);
     if (brief.trim().length < 8) {
@@ -686,6 +696,14 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
       setError("Add at least one username, or turn auto-accept off.");
       return;
     }
+    setBusy(true);
+    setError("");
+    const heard = await referenceSound(actor.id, hearMode, hearLink, hearFile);
+    setBusy(false);
+    if ("error" in heard) {
+      setError(heard.error);
+      return;
+    }
     postJob(actor, {
       brief,
       bountySats: amount,
@@ -693,6 +711,7 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
       turnaround,
       tags: parseNames(tags).slice(0, 3),
       image: shot || undefined,
+      hear: heard.hear,
       autoAccept: auto,
       autoAcceptNames: allow,
     });
@@ -825,6 +844,70 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
           ) : null}
           {shotBusy ? <p className="mt-1 text-xs text-muted">Reading the image…</p> : null}
         </div>
+        <div className="mt-3">
+          <FieldLabel>Let them hear it</FieldLabel>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setHearMode("link")}
+              className={cn(
+                "h-9 border-2 px-3 text-xs font-bold uppercase tracking-[0.12em]",
+                hearMode === "link" ? "border-lime bg-lime text-ink" : "border-line text-muted",
+              )}
+            >
+              Link
+            </button>
+            <button
+              type="button"
+              onClick={() => setHearMode("file")}
+              className={cn(
+                "h-9 border-2 px-3 text-xs font-bold uppercase tracking-[0.12em]",
+                hearMode === "file" ? "border-lime bg-lime text-ink" : "border-line text-muted",
+              )}
+            >
+              Upload
+            </button>
+          </div>
+          {hearMode === "link" ? (
+            <div className="mt-2">
+              <TextInput
+                value={hearLink}
+                onChange={(event) => setHearLink(event.target.value)}
+                placeholder="https://soundcloud.com/artist/track"
+                aria-label="Song link"
+              />
+              <p className="mt-1 text-xs leading-relaxed text-muted">Optional. SoundCloud, Bandcamp, or Audius.</p>
+            </div>
+          ) : (
+            <div className="mt-2">
+              <input
+                type="file"
+                accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.aiff"
+                onChange={(event) => {
+                  const picked = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!picked) return;
+                  if (picked.size > SONG_MAX_BYTES) {
+                    setHearFile(null);
+                    setError("That file is over 42 MB.");
+                    return;
+                  }
+                  if (!isAudioFile(picked)) {
+                    setHearFile(null);
+                    setError("Upload a sound file.");
+                    return;
+                  }
+                  setError("");
+                  setHearFile(picked);
+                }}
+                className="block w-full text-sm text-muted file:mr-3 file:border-2 file:border-line file:bg-bg file:px-3 file:py-2 file:text-sm file:font-semibold file:text-fg"
+              />
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                {hearFile ? hearFile.name : "Optional. Up to 42 MB. It streams on the job."}
+              </p>
+            </div>
+          )}
+        </div>
         <label className="mt-4 flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" checked={auto} onChange={(event) => setAuto(event.target.checked)} />
           Auto-accept certain usernames
@@ -840,7 +923,7 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
         ) : null}
         {error ? <p className="mt-3 text-sm text-tan">{error}</p> : null}
         <div className="mt-4 flex flex-wrap gap-2">
-          <PrimaryButton type="submit" disabled={shotBusy}>Post job</PrimaryButton>
+          <PrimaryButton type="submit" disabled={shotBusy || busy}>{busy ? "Posting…" : "Post job"}</PrimaryButton>
           <GhostButton type="button" onClick={onClose}>
             Cancel
           </GhostButton>
@@ -969,7 +1052,11 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
           <div className="w-full max-w-md border-2 border-line bg-surface p-5">
             <h2 className="font-display text-3xl font-bold">Sign in</h2>
             <p className="mt-2 text-sm text-muted">Sign in to post a job or accept one. You can still look through the board.</p>
-            <Link to="/sign-in" className="mt-4 inline-flex h-11 items-center border-2 border-lime bg-lime px-4 text-sm font-bold text-ink">
+            <Link
+              to="/sign-in"
+              onClick={() => rememberReturn()}
+              className="mt-4 inline-flex h-11 items-center border-2 border-lime bg-lime px-4 text-sm font-bold text-ink"
+            >
               Sign in
             </Link>
             <button type="button" onClick={() => setNeedsSignIn(false)} className="mt-3 block text-sm font-semibold text-muted hover:text-fg">
@@ -980,4 +1067,57 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
       ) : null}
     </div>
   );
+}
+
+export function JobSound({ job, className }: { job: BoardJob; className?: string }) {
+  const hear = job.hear;
+  if (!hear) return null;
+  if (hear.via === "link" && hear.embed) {
+    return (
+      <iframe
+        src={hear.embed}
+        title={hear.title}
+        className={cn("mt-3 w-full border-2 border-line bg-bg", className)}
+        style={{ height: hear.height ?? 166 }}
+        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+        loading="lazy"
+      />
+    );
+  }
+  if (hear.via === "file" && hear.path) {
+    return (
+      <div className={cn("mt-3", className)}>
+        <ThemedAudio src={soundPublicUrl(hear.path)} />
+      </div>
+    );
+  }
+  return null;
+}
+
+async function referenceSound(
+  userId: string,
+  mode: "link" | "file",
+  link: string,
+  file: File | null,
+): Promise<{ hear?: JobHear } | { error: string }> {
+  if (mode === "link") {
+    if (!link.trim()) return {};
+    const result = await prepareSongLink(link);
+    if (!result.ok) return { error: result.error };
+    return {
+      hear: {
+        via: "link",
+        title: result.embed.title,
+        page: result.embed.page,
+        embed: result.embed.embed,
+        height: result.embed.height,
+      },
+    };
+  }
+  if (!file) return {};
+  if (file.size > SONG_MAX_BYTES) return { error: "That file is over 42 MB." };
+  if (!isAudioFile(file)) return { error: "Upload a sound file." };
+  const uploaded = await uploadReferenceSound(userId, crypto.randomUUID(), file);
+  if ("error" in uploaded) return uploaded;
+  return { hear: { via: "file", title: songFileTitle(file.name), path: uploaded.path } };
 }

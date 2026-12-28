@@ -7,6 +7,7 @@ import { Avatar, cn } from "@/components/ui";
 import { formatStamp } from "@/lib/social";
 import { useParty } from "@/lib/store";
 import { formatBounty, useJobBoard, type BoardJob } from "@/lib/job-board";
+import { JobSound } from "@/components/job-board";
 import type { SongDay } from "@/lib/song-day";
 import { supabase } from "@/lib/supabase";
 import { isMockAccount } from "@/lib/mock-accounts";
@@ -258,22 +259,35 @@ function FeedPage() {
                 const category = CATEGORY_LABEL[item.category as keyof typeof CATEGORY_LABEL] ?? item.category;
                 return (
                   <li key={item.id} className="relative">
-                    <div className="absolute bottom-3 right-3 z-10">
+                    <div className="absolute bottom-3 right-3 z-20">
                       <TipButton userId={item.userId} />
                     </div>
-                    <PostLink item={item} className="pb-14">
-                      <div className="flex items-start gap-3">
+                    <div className="relative block w-full min-w-0 border-2 border-line bg-surface px-4 py-3 pb-14 hover:border-tan">
+                      <Link
+                        to="/profile/$userId"
+                        params={{ userId: item.userId }}
+                        hash={`post-rank-${item.pluginId}`}
+                        aria-label={`${name} ranked ${pluginName}`}
+                        className="absolute inset-0 z-0"
+                      />
+                      <div className="pointer-events-none relative z-10 flex items-start gap-3">
                         <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
                         <div className="min-w-0">
                           <p className="text-sm leading-6">
                             <span className="font-semibold">{name}</span> ranked{" "}
-                            <span className="font-semibold text-lime">{pluginName}</span>{" "}
+                            <Link
+                              to="/plugin/$pluginId"
+                              params={{ pluginId: item.pluginId }}
+                              className="pointer-events-auto font-semibold text-lime"
+                            >
+                              {pluginName}
+                            </Link>{" "}
                             <span className="font-semibold tabular-nums">#{item.rank}</span> in {category}.
                           </p>
                           <p className="text-xs text-muted">{formatStamp(item.timestamp)}</p>
                         </div>
                       </div>
-                    </PostLink>
+                    </div>
                   </li>
                 );
               }
@@ -323,6 +337,7 @@ function FeedPage() {
                             {item.job.status === "filled" && item.job.assigneeName ? ` · filled by ${item.job.assigneeName}` : ""}
                           </p>
                         </Link>
+                        <JobSound job={item.job} />
                       </div>
                     </div>
                   </li>

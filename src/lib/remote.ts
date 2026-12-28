@@ -105,6 +105,19 @@ export function soundPublicUrl(path: string): string {
   return data.publicUrl;
 }
 
+/** A reference sound on a job. Stored in the sounds bucket. The path is what the job keeps. */
+export async function uploadReferenceSound(userId: string, id: string, file: File): Promise<{ path: string } | { error: string }> {
+  if (!isAccountId(userId)) return { error: "Sign in again." };
+  const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "mp3";
+  const path = `${userId}/job-${id}.${ext.slice(0, 5) || "mp3"}`;
+  const { error } = await supabase.storage.from("sounds").upload(path, file, {
+    contentType: file.type || "audio/mpeg",
+    upsert: false,
+  });
+  if (error) return { error: error.message };
+  return { path };
+}
+
 type ProfileRow = {
   id: string;
   name: string;

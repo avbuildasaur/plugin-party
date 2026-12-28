@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { gasPointsForKind, localDay, superFireId } from "@/lib/social";
 import { useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { rememberReturn } from "@/lib/return-to";
 import type { PostKind } from "@/lib/types";
 import { cn } from "./ui";
 
@@ -132,10 +133,10 @@ export function UpvoteButton({
   if (!account) {
     return (
       <div className="flex shrink-0 items-center gap-1.5">
-        <Link to="/sign-in" aria-label="Sign in to gas this up" className={cn(flameButton, "border-line bg-bg text-fg")}>
+        <Link to="/sign-in" onClick={() => rememberReturn()} aria-label="Sign in to gas this up" className={cn(flameButton, "border-line bg-bg text-fg")}>
           <FlameCount lit={false} count={count} pop={0} />
         </Link>
-        <Link to="/sign-in" aria-label="Sign in to super fire" className={cn(flameButton, "border-line bg-bg text-fg")}>
+        <Link to="/sign-in" onClick={() => rememberReturn()} aria-label="Sign in to super fire" className={cn(flameButton, "border-line bg-bg text-fg")}>
           <FlameCount lit={false} count={superCount} pop={0} teal />
         </Link>
       </div>

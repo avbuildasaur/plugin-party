@@ -7,6 +7,7 @@ import { publishSongDay, soundPublicUrl } from "@/lib/remote";
 import { formatStamp, localDay } from "@/lib/social";
 import { SONG_MAX_BYTES, checkSongLink, isAudioFile, prepareSongLink, audiusTrackPage, songFileTitle, type SongDay, type SongLinkResult } from "@/lib/song-day";
 import { useParty } from "@/lib/store";
+import { rememberReturn } from "@/lib/return-to";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 
 export function SongDayForm() {
@@ -55,7 +56,7 @@ export function SongDayForm() {
   if (!user) {
     return (
       <p className="mt-6 text-sm text-muted">
-        <Link to="/sign-in" className="font-semibold text-lime">
+        <Link to="/sign-in" onClick={() => rememberReturn()} className="font-semibold text-lime">
           Sign in
         </Link>{" "}
         to post a song of the day.

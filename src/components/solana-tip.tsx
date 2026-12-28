@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { rememberReturn } from "@/lib/return-to";
 import { lamportsFromSol, sendSolanaTip, shortenSolanaAddress, solanaAddressFromAccount } from "@/lib/solana";
 import { GhostButton, PrimaryButton } from "@/components/ui";
 
@@ -65,7 +66,7 @@ export function SolanaTip({
       {open ? (
         <div className="mt-4">
           {!account ? (
-            <Link to="/sign-in" className="inline-flex h-11 items-center border-2 border-lime bg-lime px-4 text-sm font-bold text-ink">
+            <Link to="/sign-in" onClick={() => rememberReturn()} className="inline-flex h-11 items-center border-2 border-lime bg-lime px-4 text-sm font-bold text-ink">
               Sign in with Solana to tip
             </Link>
           ) : !myAddress ? (

@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { PrimaryButton } from "@/components/ui";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { rememberReturn } from "@/lib/return-to";
 
 export const Route = createFileRoute("/about")({
   component: AboutPage,
@@ -152,6 +153,7 @@ function AboutPage() {
             {!signedIn ? (
               <Link
                 to="/sign-in"
+                onClick={() => rememberReturn()}
                 className="inline-flex h-11 items-center border-2 border-line bg-surface px-4 text-sm font-bold text-fg"
               >
                 Sign in

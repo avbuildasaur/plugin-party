@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { PayCode } from "@/components/tip-qr";
 import { payTargets } from "@/lib/payouts";
+import { rememberReturn } from "@/lib/return-to";
 import { useParty } from "@/lib/store";
 
 function partyUserId(id: string): string {
@@ -76,7 +77,10 @@ export function TipButton({ userId }: { userId: string }) {
                 ) : (
                   <Link
                     to="/sign-in"
-                    onClick={() => setOpen(false)}
+                    onClick={() => {
+                      setOpen(false);
+                      rememberReturn();
+                    }}
                     className="font-semibold text-fg underline decoration-lime underline-offset-2"
                   >
                     My profile

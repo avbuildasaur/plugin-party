@@ -5,6 +5,7 @@ import { explainRanking } from "@/lib/ranking";
 import { communityElo, findStanding, formatElo, formatMatch, matchScore, rankers } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { rememberReturn } from "@/lib/return-to";
 import { CATEGORY_LABEL } from "@/lib/types";
 import { PluginSounds } from "@/components/plugin-sounds";
 
@@ -111,7 +112,7 @@ function PluginPage() {
         ) : (
           <p className="mt-6 text-sm text-muted">
             Sign in to rank this and keep a board.{" "}
-            <Link to="/sign-in" className="font-semibold text-lime underline decoration-2 underline-offset-4">
+            <Link to="/sign-in" onClick={() => rememberReturn()} className="font-semibold text-lime underline decoration-2 underline-offset-4">
               Sign in
             </Link>
           </p>

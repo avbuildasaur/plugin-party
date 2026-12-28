@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentType } from "react";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { rememberReturn } from "@/lib/return-to";
 
 export const Route = createFileRoute("/receive-tips")({
   component: ReceiveTipsPage,
@@ -35,7 +36,10 @@ function ReceiveTipsPage() {
   if (loading) {
     return <div className="grid min-h-dvh place-items-center bg-bg text-sm text-muted">Loading…</div>;
   }
-  if (!user) return <Navigate to="/sign-in" replace />;
+  if (!user) {
+    rememberReturn();
+    return <Navigate to="/sign-in" replace />;
+  }
 
   return (
     <Shell>

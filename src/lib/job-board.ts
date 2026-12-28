@@ -17,6 +17,8 @@ export interface BoardJob {
   tags: string[];
   /** Optional screenshot, stored as a compressed data URL. */
   image?: string;
+  /** A link or uploaded sound so people can hear the part. */
+  hear?: JobHear;
   autoAccept: boolean;
   autoAcceptNames: string[];
   status: JobStatus;
@@ -26,6 +28,15 @@ export interface BoardJob {
   bountySent?: boolean;
   bountyReceived?: boolean;
   createdAt: number;
+}
+
+export interface JobHear {
+  via: "link" | "file";
+  title: string;
+  page?: string;
+  embed?: string;
+  height?: number;
+  path?: string;
 }
 
 export interface BoardThread {
@@ -99,6 +110,24 @@ export function formatUsd(sats: number): string {
 
 export function formatBounty(sats: number): string {
   return `${formatSats(sats)} / ${formatUsd(sats)}`;
+}
+
+function cleanHear(hear: JobHear | undefined): JobHear | undefined {
+  if (!hear) return undefined;
+  const title = hear.title.trim().slice(0, 80) || "Sound";
+  if (hear.via === "link" && hear.embed?.startsWith("https://")) {
+    return {
+      via: "link",
+      title,
+      page: hear.page?.startsWith("http") ? hear.page : undefined,
+      embed: hear.embed,
+      height: hear.height,
+    };
+  }
+  if (hear.via === "file" && hear.path && !hear.path.includes("..")) {
+    return { via: "file", title, path: hear.path };
+  }
+  return undefined;
 }
 
 export function onAutoList(job: BoardJob, name: string): boolean {
@@ -411,6 +440,7 @@ interface JobBoardState {
     turnaround: string;
     tags: string[];
     image?: string;
+    hear?: JobHear;
     autoAccept: boolean;
     autoAcceptNames: string[];
   }) => void;
@@ -447,6 +477,7 @@ export const useJobBoard = create<JobBoardState>()(
             input.image && input.image.startsWith("data:image/") && input.image.length <= 220000
               ? input.image
               : undefined,
+          hear: cleanHear(input.hear),
           autoAccept: input.autoAccept && input.autoAcceptNames.length > 0,
           autoAcceptNames: input.autoAcceptNames,
           status: "open",

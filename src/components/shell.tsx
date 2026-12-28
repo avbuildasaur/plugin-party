@@ -7,6 +7,7 @@ import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
 import { accountAvatar, sessionLabel, signInMethodLabel, usernameError } from "@/lib/account-name";
 import { solanaAddressFromAccount } from "@/lib/solana";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
+import { rememberReturn, takeReturn } from "@/lib/return-to";
 import { Avatar, cn, PrimaryButton, TextInput } from "./ui";
 
 const NAV = [
@@ -251,6 +252,14 @@ export function Shell({ children }: { children: ReactNode }) {
     return useParty.persist.onFinishHydration(() => setHydrated(true));
   }, []);
 
+  useEffect(() => {
+    if (loading || !account) return;
+    const back = takeReturn();
+    if (!back) return;
+    const here = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (here !== back) window.location.replace(back);
+  }, [loading, account]);
+
   useLayoutEffect(() => {
     if (!hydrated || loading) return;
     if (account) {
@@ -318,6 +327,7 @@ export function Shell({ children }: { children: ReactNode }) {
               ) : (
                 <Link
                   to="/sign-in"
+                  onClick={() => rememberReturn()}
                   className="inline-flex h-11 shrink-0 items-center border-2 border-lime bg-lime px-3 text-sm font-bold text-ink"
                 >
                   Sign in

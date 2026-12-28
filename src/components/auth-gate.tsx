@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { GhostButton, PrimaryButton, TextInput } from "@/components/ui";
 import { signInWithDiscord, signInWithMagicLink, signInWithSolana } from "@/lib/supabase-auth";
+import { takeReturn } from "@/lib/return-to";
 
 function Mark({ children }: { children: ReactNode }) {
   return <span className="grid h-5 w-5 shrink-0 place-items-center">{children}</span>;
@@ -84,9 +85,24 @@ export function AuthGate() {
   return (
     <div className="grid min-h-dvh place-items-center bg-bg px-4 py-10 text-fg">
       <div className="w-full max-w-md border-2 border-line bg-surface p-6 sm:p-8">
-        <Link to="/browse" className="text-sm font-medium text-muted hover:text-fg">
-          Back to browse
-        </Link>
+        <button
+          type="button"
+          onClick={() => {
+            const back = takeReturn();
+            if (back) {
+              window.location.assign(back);
+              return;
+            }
+            if (window.history.length > 1) {
+              window.history.back();
+              return;
+            }
+            window.location.assign("/feed");
+          }}
+          className="text-sm font-medium text-muted hover:text-fg"
+        >
+          Back
+        </button>
         <p className="mt-6 text-xs font-medium uppercase tracking-[0.16em] text-muted">Account</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">
           Plugin<span className="text-lime">Party</span>

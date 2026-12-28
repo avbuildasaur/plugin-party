@@ -11,6 +11,7 @@ import { isMockAccount } from "@/lib/mock-accounts";
 import type { Category } from "@/lib/types";
 import { clipDuration, listUtilityClips, saveUtilityClip, utilityClipUrl, type UtilityClip } from "@/lib/utility-clips";
 import { clipPublicUrl, isAccountId, uploadClipFile } from "@/lib/remote";
+import { rememberReturn } from "@/lib/return-to";
 
 type Sound = {
   id: string;
@@ -227,7 +228,7 @@ function UtilityUse({
           </form>
         ) : (
           <p className="mt-4 text-sm text-muted">
-            <Link to="/sign-in" className="font-semibold text-lime underline decoration-2 underline-offset-4">
+            <Link to="/sign-in" onClick={() => rememberReturn()} className="font-semibold text-lime underline decoration-2 underline-offset-4">
               Sign in
             </Link>{" "}
             to post a note.
@@ -284,7 +285,7 @@ function UtilityUse({
           </form>
         ) : (
           <p className="mt-4 text-sm text-muted">
-            <Link to="/sign-in" className="font-semibold text-lime underline decoration-2 underline-offset-4">
+            <Link to="/sign-in" onClick={() => rememberReturn()} className="font-semibold text-lime underline decoration-2 underline-offset-4">
               Sign in
             </Link>{" "}
             to publish a guide.
@@ -337,7 +338,7 @@ function UtilityUse({
           </div>
         ) : (
           <p className="mt-4 text-sm text-muted">
-            <Link to="/sign-in" className="font-semibold text-lime underline decoration-2 underline-offset-4">
+            <Link to="/sign-in" onClick={() => rememberReturn()} className="font-semibold text-lime underline decoration-2 underline-offset-4">
               Sign in
             </Link>{" "}
             to add a clip.

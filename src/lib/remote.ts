@@ -3,6 +3,9 @@ import { CATALOG } from "./catalog";
 import { usableName } from "./account-name";
 import { isSolanaAddress } from "./solana";
 import { supabase } from "./supabase";
+import { decodePays, encodePays } from "./payouts";
+import { localDay } from "./social";
+import { SONG_PLUGIN_ID, decodeSong, encodeSong, songFileTitle, type SongDay } from "./song-day";
 import { blankRankings, CATEGORIES, type Category, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type User, type Vote } from "./types";
 
 const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -14,18 +17,23 @@ export function isAccountId(id: string): boolean {
 const JOIN_MARK = /^\[joined:(\d{10,})\]\n?/;
 const WAVE_MARK = /^\[wave:([a-zA-Z0-9]+)\]\n?/;
 const WAVE_OFF = /^\[waveoff\]\n?/;
+const PAYS_MARK = /^\[pays:([A-Za-z0-9_-]+)\]\n?/;
 
 export function readProfileMeta(bio: string | null | undefined): {
   joinedAt?: number;
   tipAddress?: string;
   tippingEnabled: boolean;
+  payouts?: User["payouts"];
+  preferredPayout?: string;
   bio: string;
 } {
   let text = bio ?? "";
   let joinedAt: number | undefined;
   let tipAddress: string | undefined;
   let disabled = false;
-  for (let guard = 0; guard < 8; guard += 1) {
+  let payouts: User["payouts"];
+  let preferredPayout: string | undefined;
+  for (let guard = 0; guard < 12; guard += 1) {
     const join = JOIN_MARK.exec(text);
     if (join) {
       const time = Number(join[1]);
@@ -45,21 +53,32 @@ export function readProfileMeta(bio: string | null | undefined): {
       text = text.slice(off[0].length);
       continue;
     }
+    const pays = PAYS_MARK.exec(text);
+    if (pays) {
+      const book = decodePays(pays[1]);
+      payouts = book.methods;
+      preferredPayout = book.preferred;
+      text = text.slice(pays[0].length);
+      continue;
+    }
     break;
   }
-  return { joinedAt, tipAddress, tippingEnabled: Boolean(tipAddress) && !disabled, bio: text };
+  return { joinedAt, tipAddress, tippingEnabled: Boolean(tipAddress) && !disabled, payouts, preferredPayout, bio: text };
 }
 
 export function writeProfileMeta(meta: {
   joinedAt?: number;
   tipAddress?: string;
   tippingEnabled: boolean;
+  payouts?: User["payouts"];
+  preferredPayout?: string;
   bio: string;
 }): string {
   const lines: string[] = [];
   if (meta.joinedAt) lines.push(`[joined:${meta.joinedAt}]`);
   if (meta.tipAddress) lines.push(`[wave:${meta.tipAddress}]`);
   if (meta.tipAddress && !meta.tippingEnabled) lines.push("[waveoff]");
+  if (meta.payouts?.length) lines.push(`[pays:${encodePays(meta.payouts, meta.preferredPayout || "bitcoin")}]`);
   if (meta.bio) lines.push(meta.bio);
   return lines.join("\n");
 }
@@ -78,6 +97,11 @@ function stampJoin(bio: string | null | undefined, now = Date.now()): string {
 
 export function clipPublicUrl(path: string): string {
   const { data } = supabase.storage.from("clips").getPublicUrl(path);
+  return data.publicUrl;
+}
+
+export function soundPublicUrl(path: string): string {
+  const { data } = supabase.storage.from("sounds").getPublicUrl(path);
   return data.publicUrl;
 }
 
@@ -128,6 +152,7 @@ export type PartySnapshot = {
   votes: Vote[];
   feed: FeedItem[];
   chains: PluginChain[];
+  songDays: SongDay[];
   profilesMissing?: boolean;
   notesLoaded?: boolean;
 };
@@ -188,7 +213,9 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
 
   if (pluginsRes.error && notesRes.error && rankingsRes.error) return null;
 
-  const plugins: Plugin[] = ((pluginsRes.data ?? []) as PluginRow[]).map((row) => ({
+  const plugins: Plugin[] = ((pluginsRes.data ?? []) as PluginRow[])
+    .filter((row) => row.id !== SONG_PLUGIN_ID)
+    .map((row) => ({
     id: row.id,
     name: row.name,
     maker: row.maker,
@@ -224,6 +251,8 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
         joinedAt: meta.joinedAt,
         tipAddress: meta.tipAddress,
         tippingEnabled: meta.tippingEnabled,
+        payouts: meta.payouts,
+        preferredPayout: meta.preferredPayout,
       });
     }
   }
@@ -279,7 +308,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
     user.friends = user.friends.filter((id) => users.has(id));
   }
 
-  const notes: PluginNote[] = ((notesRes.data ?? []) as { id: string; user_id: string; plugin_id: string; body: string; created_at: string }[])
+  const parsedNotes = ((notesRes.data ?? []) as { id: string; user_id: string; plugin_id: string; body: string; created_at: string }[])
     .map((row) => ({
       id: row.id,
       pluginId: row.plugin_id,
@@ -287,8 +316,16 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       body: row.body,
       createdAt: stamp(row.created_at),
     }))
-    .sort((a, b) => b.createdAt - a.createdAt)
     .filter((post) => !isMockAccount(post.userId));
+  const songDays: SongDay[] = [];
+  const notes: PluginNote[] = [];
+  for (const post of parsedNotes) {
+    const song = decodeSong(post);
+    if (song) songDays.push(song);
+    else if (post.pluginId !== SONG_PLUGIN_ID) notes.push(post);
+  }
+  notes.sort((a, b) => b.createdAt - a.createdAt);
+  songDays.sort((a, b) => b.createdAt - a.createdAt);
 
   const guides: PluginGuide[] = ((guidesRes.data ?? []) as { id: string; user_id: string; plugin_id: string; title: string; body: string; created_at: string }[])
     .map((row) => ({
@@ -352,6 +389,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
     .filter((chain) => !isMockAccount(chain.userId));
 
   for (const post of notes) ensureUser(post.userId);
+  for (const post of songDays) ensureUser(post.userId);
   for (const post of guides) ensureUser(post.userId);
   for (const post of clips) ensureUser(post.userId);
   for (const vote of votes) {
@@ -370,6 +408,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
     }
   }
   for (const post of notes) seen(post.userId, post.createdAt);
+  for (const post of songDays) seen(post.userId, post.createdAt);
   for (const post of guides) seen(post.userId, post.createdAt);
   for (const post of clips) seen(post.userId, post.createdAt);
 
@@ -382,6 +421,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
     votes,
     feed: feed.slice(0, 80),
     chains,
+    songDays,
     profilesMissing: Boolean(profilesRes.error),
     notesLoaded: !notesRes.error,
   };
@@ -414,6 +454,21 @@ export async function saveWaveTip(userId: string, address: string, enabled: bool
   const existing = await supabase.from("profiles").select("bio").eq("id", userId).maybeSingle();
   const parsed = readProfileMeta(existing.data?.bio);
   const bio = writeProfileMeta({ ...parsed, tipAddress: address, tippingEnabled: enabled });
+  const { error } = await supabase.from("profiles").update({ bio }).eq("id", userId).select("id");
+  return error?.message ?? null;
+}
+
+export async function savePayouts(
+  userId: string,
+  methods: NonNullable<User["payouts"]>,
+  preferred: string,
+): Promise<string | null> {
+  if (!isAccountId(userId)) return "Sign in again.";
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData.session || sessionData.session.user.id !== userId) return "Sign in again.";
+  const existing = await supabase.from("profiles").select("bio").eq("id", userId).maybeSingle();
+  const parsed = readProfileMeta(existing.data?.bio);
+  const bio = writeProfileMeta({ ...parsed, payouts: methods, preferredPayout: preferred });
   const { error } = await supabase.from("profiles").update({ bio }).eq("id", userId).select("id");
   return error?.message ?? null;
 }
@@ -661,6 +716,59 @@ export async function saveNote(note: PluginNote, profile?: { name: string; email
   const second = await supabase.from("notes").insert(row);
   if (!second.error || alreadyThere(second.error.message)) return null;
   return second.error.message;
+}
+
+async function ensureSongPlugin(userId: string): Promise<string | null> {
+  const { data } = await supabase.from("plugins").select("id").eq("id", SONG_PLUGIN_ID).maybeSingle();
+  if (data?.id) return null;
+  const { error } = await supabase.from("plugins").insert({
+    id: SONG_PLUGIN_ID,
+    name: "Song of the day",
+    maker: "Plugin Party",
+    category: "other",
+    price_type: "free",
+    daw: "all",
+    summary: "A song or album posted once a day.",
+    created_by: userId,
+  });
+  if (!error || alreadyThere(error.message)) return null;
+  return error.message;
+}
+
+export async function publishSongDay(input: {
+  userId: string;
+  name: string;
+  email: string;
+  song: SongDay;
+  file?: File;
+}): Promise<{ song: SongDay } | { error: string }> {
+  if (!isAccountId(input.userId)) return { error: "Sign in again." };
+  const pluginError = await ensureSongPlugin(input.userId);
+  if (pluginError) return { error: pluginError };
+  const existing = await supabase.from("notes").select("created_at").eq("user_id", input.userId).eq("plugin_id", SONG_PLUGIN_ID);
+  if (existing.error) return { error: existing.error.message };
+  const today = localDay(Date.now());
+  const already = (existing.data ?? []).some((row) => localDay(stamp(String(row.created_at))) === today);
+  if (already) return { error: "You already posted a song or album today." };
+
+  let song = input.song;
+  if (input.file) {
+    const ext = input.file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "mp3";
+    const path = `${input.userId}/sotd-${song.id}.${ext.slice(0, 5) || "mp3"}`;
+    const { error } = await supabase.storage.from("sounds").upload(path, input.file, {
+      contentType: input.file.type || "audio/mpeg",
+      upsert: false,
+    });
+    if (error) return { error: error.message };
+    song = { ...song, via: "file", path, title: song.title || songFileTitle(input.file.name) };
+  }
+
+  const saved = await saveNote(
+    { id: song.id, pluginId: SONG_PLUGIN_ID, userId: song.userId, body: encodeSong(song), createdAt: song.createdAt },
+    { name: input.name, email: input.email },
+  );
+  if (saved) return { error: saved };
+  return { song };
 }
 
 export async function saveGuide(guide: PluginGuide, profile?: { name: string; email: string }): Promise<string | null> {

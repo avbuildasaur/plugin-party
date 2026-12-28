@@ -2,135 +2,124 @@
 
 **Live:** [https://pluginparty.grok.me/](https://pluginparty.grok.me/)
 
-**A musician's marketplace.**
+Plugin Party is a React app for producers. The product surface is a job board, a public feed, and a plugin catalog. Community-facing copy lives on the About page (`src/routes/about.tsx`). This file is the implementation map.
 
-Plugin Party is where a producer hands one specific piece of a song to someone who can finish it, and where people find tools through producers they already trust. A mix, a master, vocals, instrumentation, a beat, a melody, or any other pass. One job, one bounty, then it's done.
+## Stack
 
-The bounty is a fixed amount of bitcoin, paid straight to the person who did the work. A Lightning address works. Plugin Party never holds the money. Tips use the same idea: a wallet in the browser, built with the [Wavelength SDK](https://wavelength.lightning.engineering/introduction/what-is-wavelength-sdk/), so the keys stay on the producer's device.
+- React 19, TypeScript, Vite, Tailwind
+- TanStack Router file routes. The generated tree is `src/routeTree.gen.ts` and is committed.
+- TanStack Start (`@tanstack/react-start` ~1.168.60)
+- Zustand with `persist` for local rankings, posts, votes, and the job board (`src/lib/store.ts`, `src/lib/job-board.ts`)
+- Supabase for auth, profile rows, and public audio buckets (`clips`, `sounds`)
+- Wavelength (`@lightninglabs/wavelength-web` and `@lightninglabs/wavelength-react` 0.2.1) for an in-browser Lightning wallet on Bitcoin signet
+- `@solana/web3.js` for SOL tips from a Solana sign-in
+- Design tokens in `docs/design-system.md`
 
-The rest of the app is the network around that work. Browse the catalog, follow plugins, read notes and guides from other producers, and gas up the contributions that helped you.
+Dev server contract is `0.0.0.0:8080`.
 
-## How it works
+## Routes
 
-1. **Post or take a job** — One pass on a song. Message the poster, or take it immediately if your username is on their list. They accept or decline. No application form.
-2. **Settle the bounty** — A fixed amount, shown as sats and dollars. Pay it in bitcoin, over Lightning if that's the address they gave you. It goes to them, not through Plugin Party.
-3. **Browse the catalog** — EQ, compressor, reverb, delay, saturation, limiter, and utility. No account required.
-4. **Follow plugins** — Watch tools you’re curious about.
-5. **Contribute** — Leave a note, write a short guide, upload a clip, or share a sound tagged to the plugins you used.
-6. **Gas it up** — Flame the notes, guides, clips, and sounds that were useful. You can’t gas up your own. Posting or accepting a job is worth 5 points.
-7. **Watch the feed** — Rankings, notes, guides, clips, sounds, and job posts. Same list signed in or not.
-8. **Tip a creator** — If they turned tipping on, send bitcoin from a note, guide, clip, or sound. The wallet is the Wavelength SDK, on Lightning's signet.
+| Path | Role |
+|---|---|
+| `/` | Redirects to `/feed` |
+| `/feed` | Public activity: rankings, notes, guides, clips, sounds, jobs, song of the day |
+| `/jobs` | Job board. Guests can read. Posting, accepting, and messaging require sign-in |
+| `/browse` | Plugin catalog (nav label: Plugins) |
+| `/plugins` | The signed-in user's own plugin list |
+| `/plugin/$pluginId` | One plugin: notes, guides, clips, sounds |
+| `/leaderboard` | Top 10 by gas received. Week, month, all time |
+| `/early` | First 10 accounts by `joinedAt` |
+| `/about` | Community copy |
+| `/friends`, `/streaks`, `/profile/$userId` | Account pages. Linked from the profile menu and from each other |
+| `/receive-tips` | Standalone wallet page. Profile setup no longer navigates here |
+| `/sign-in` | Discord, magic link, Ethereum, or Solana |
 
-## What you can do right now
+Desktop and mobile both render the same six nav items: Job Board, Feed, Plugins, Top Contributors, Early Adopters, About. There is no hamburger. The avatar menu is My Profile, My Plugins, My Friends, My Streak.
 
-- Browse plugins and contributor ranks as a guest.
-- Sign in with Discord, a magic link, or a wallet (Ethereum or Solana).
-- Follow plugins so new sounds and posts around them show up for you.
-- Write notes and guides on a plugin page.
-- Upload clips and sounds, and tag the plugins you used.
-- Gas up useful contributions. The flame count is public.
-- Rank plugins with pairwise comparisons and keep a personal board.
-- See top contributors for the week, month, or all time.
-- Check the feed for rankings, notes, guides, clips, and sounds from every producer.
-- Post or take a one-time job: a mix, a master, vocals, instrumentation, a beat, a melody, or any other piece of the production. Attach a sound in the thread if they need to hear the loop.
-- Turn on tipping from your profile and tip other producers in bitcoin over Lightning. The in-browser wallet is the Wavelength SDK.
+Names on friends, song-of-the-day posts, and job cards link to `/profile/$userId`. Sample jobs whose `posterId` is `me` or `guest` do not.
 
-## Tipping with bitcoin
+## Auth and profiles
 
-Tipping is separate from a job bounty. It uses the [Wavelength SDK](https://wavelength.lightning.engineering/introduction/what-is-wavelength-sdk/) so a producer can receive bitcoin over Lightning without Plugin Party holding the keys.
+Sign-in is Supabase. Discord and Solana are OAuth / Web3 signatures. Email is a magic link. There is no local test user.
 
-On your profile, the Tips section explains the wallet and has **Receive tips**. That opens setup on the same page: choose a password, then write down the seed. The seed stays on this device. Plugin Party never stores it and cannot recover it. After setup, your profile shows a QR code and address. **Disable tipping** hides the QR without deleting the wallet. Turn it back on and the same wallet is used again.
+The current session identity is resolved in `src/lib/account-name.ts` from the access token `amr` claim, so an older linked login does not rename the account.
 
-Every note, guide, clip, and sound has a **Tip** button in the bottom-right of the card. If tipping is on, the dialog shows that producer’s QR and address: scan it with a bitcoin wallet, or copy the address. The payment goes straight to them. If tipping is off, the dialog says this creator has not enabled tipping, and that it can be turned on from the My profile page.
+`profiles.bio` is overloaded with machine marks, parsed in `src/lib/remote.ts`:
 
-The wallet runs in the browser on Bitcoin signet (Wavelength’s test network), not mainnet. The runtime is fetched at build time from the Wavelength v0.2.1 release into `/wavewalletdk/v0.2.1/`. It is not committed. The worker loads `wavewalletdk.wasm.gz` first.
+- `[joined:<ms>]` — first sign-in. The table has no `created_at`.
+- `[wave:<address>]` and `[waveoff]` — Wavelength receive address and whether it is shown.
+- `[pays:<base64url>]` — payout book from `src/lib/payouts.ts`. JSON is `{ p, m }`, methods capped at 6.
 
-## A musician's marketplace
+`profiles.solana_address` is written only from a successful Solana Web3 sign-in.
 
-For a quick turnaround on something specific. Hand off a piece of your project to an expert in your circle to get help on critical components of your song.
+## Job board
 
-A post is one job and a fixed bounty, shown as sats next to the dollar amount. Mixing, mastering, vocals, instrumentation, beatmaking, a melody, or any other piece of the song. Open a card to message the poster. There is no formal application. Send a note, or attach a sound so they can hear the loop. They accept or decline. Usernames on that job’s auto-accept list can take it immediately.
+State is Zustand persist key `plugin-party-jobs-v2`. Audio attachments are not in localStorage. The persist `partialize` strips `src`, and the bytes live in IndexedDB (`plugin-party-job-audio`), keyed by message id. The file cap is 30 MB.
 
-The bounty is bitcoin. A Lightning address is enough. The person who did the work puts it on the job, and the poster pays them directly. Plugin Party never holds it. Tips, when a producer wants a standing wallet, use the Wavelength SDK in the browser.
+A bounty is stored in sats. The UI can be entered in sats or dollars (`BTC_USD` in `src/lib/job-board.ts`). Dollars mode does not show a hover conversion. Sats mode renders a static explanation under the field.
 
-A screenshot is optional. It is not required to post, and it is recommended — a picture of the loop or the session gets more eyes on the job.
+Posting or accepting awards 5 gas via a note-vote whose `postId` is `jobpost:<id>` or `jobaccept:<id>` (`JOB_GAS_POINTS` in `src/lib/social.ts`). That avoids a schema change for a new post kind. The same prefixes count a streak day.
 
-![A fixed bounty for specific help on a song. 50,000 sats / $24.65. Skip the red tape.](public/job-board.jpg)
+Guests can open the board and a job. The username field is gone. The signed-in username is the actor.
 
-## Gassing-up contributions
+## Song of the day
 
-Plugin pages collect what people know about a tool:
+`src/lib/song-day.ts`. Once per local day. 5 gas (`sotd:<id>`) and a streak day.
 
-- **Notes** — short takes.
-- **Guides** — a title and a bit more detail.
-- **Clips** — a short example of the plugin in use.
-- **Sounds** — audio tagged to one or more plugins.
+Two inputs:
 
-Anyone signed in can gas up someone else's contribution. Notes, clips, and sounds are worth 1 point; guides are worth 3. A post starts with that base score, because posting it counts as gassing up your own. Ranking a plugin also counts as 1 point. The Top Contributors page lists the top 20 producers by points received, with week, month, and all-time views.
+- A link. `prepareSongLink` accepts SoundCloud, Bandcamp, and Audius only. Spotify, YouTube, Deezer, and Apple are recognized and rejected with `SONG_LINK_UNSUPPORTED`. Audius is resolved through `discoveryprovider.audius.co` to an embed id. Albums are rejected.
+- An upload, max `SONG_MAX_BYTES` (42 MB), stored in the `sounds` bucket and streamed with an `<audio>` element.
 
-You can stay behind the scenes. That keeps gas points off your profile and leaves you off the contributor and streak boards. You can still rank, post, and gas up other people.
+Songs are stored as notes on a sentinel plugin id `song-of-the-day`, body `encodeSong()` (`{ sotd: 1, ... }`). The feed filters those notes out of the normal note list and renders `SongDayPost`.
 
-## Contributions and Streaks
+## Tipping
 
-Contributions and streaks are ways to keep useful participation going, not just a private scoreboard.
+Tips are not job bounties. The app never custodians funds.
 
-Comparing plugins head-to-head gives the community a clearer signal of what people actually reach for. A ranking is a contribution: it is worth 1 gas point. Streaks reward showing up and leaving notes, guides, clips, and rankings over time. Both make helpful participation visible.
+**Bitcoin.** `WaveSetup` (`src/components/wave-setup.tsx`) creates or unlocks a Wavelength wallet in the browser. The seed is shown once and is not sent to the server. On the profile, **Setup Wallet** opens that form in place. If `window.crossOriginIsolated` is false, the profile reloads once with `?wallet=1`.
 
-- A short series of “which is better?” questions places a plugin in your ordered list for that category.
-- Strength shows as 1–5 fire emojis.
-- Rankings stay per category. Your EQ list doesn’t touch your reverb list.
-- Streaks track consistent ranking and contributing so useful activity doesn’t fade after one post.
-- Profiles show how gassed up a producer is, unless they chose to stay behind the scenes.
+The wallet needs `SharedArrayBuffer`, so COOP `same-origin` and COEP `credentialless` are set only for:
 
-## Categories
+- `/receive-tips`
+- a profile document whose query is `wallet=1`
+- `/wavewalletdk/` assets
 
-- EQ
-- Compressor
-- Reverb
-- Delay
-- Saturation
-- Limiter
-- Utility
+See `vite.config.ts` (`waveIsolationPlugin`) and `server/middleware/wave-isolation.ts`. The rest of the app stays unisolated so SoundCloud, Bandcamp, and Audius iframes are not blocked. While the document is isolated, nav links are full `<a>` loads so the next page drops the headers.
 
-Every plugin has a maker, price type (free / paid / free tier), DAW compatibility, a short note on what it’s good at, and a link to the maker’s page when we have one.
+The runtime is not in git. `scripts/fetch-wave-assets.mjs` downloads the Wavelength v0.2.1 wasm release into `public/wavewalletdk/v0.2.1/` and copies `wavewalletdk-worker.js` from `@lightninglabs/wavelength-web`. `npm run dev` and `npm run build` call it. `WAVE_FORCE=1` re-downloads. `.gitignore` ignores `public/wavewalletdk/`.
 
-## Tech (for the curious)
+**Other methods.** Venmo, Cash App, and a free-form link, handle, or address. The preferred id is `preferredPayout` (`bitcoin` or a method id). `payTargets()` turns that into the QR (`qrcode`) plus a short list of the rest. The tip dialog links to My profile when the poster has nothing set up.
 
-- React + TypeScript + TanStack Router
-- Zustand for local ranking, posts, and votes
-- Supabase for auth, database, and audio storage
-- Wavelength (`@lightninglabs/wavelength-web` and `@lightninglabs/wavelength-react`) for in-browser bitcoin wallets on Lightning
-- Tailwind for the UI
-- Design tokens and rules in `docs/design-system.md`.
+**Solana.** A Solana section is rendered only when the profile has a Solana address from a Solana sign-in. The owner sees it only on a Solana session. The address is also a `payTargets` entry (`id: "solana"`) so the tip dialog can show it. Sending uses Phantom via `sendSolanaTip` in `src/lib/solana.ts`.
 
-Built for people who spend more time in a DAW than in a terminal.
+## Points, streaks, boards
 
-## Running it locally
+Gas is a vote row. Kind weights: note, clip, sound, and ranking are 1. A guide is 3. Jobs and song of the day are 5, matched by `postId` prefix in `gasPointsForVote`, not by `kind`. Super fire is a separate prefix (`super:`, `supercast:`).
+
+`leaderboard()` returns 10 rows. Early adopters are the first 10 non-guest users with `joinedAt`, ascending.
+
+A streak day is one calendar day with any of: post, accept, or complete a job; song of the day; rank; note; guide; clip; sound. `behindTheScenes` hides the user from boards and hides points on the profile. They can still post and vote.
+
+## Running it
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the URL Vite prints (usually `http://localhost:8080`).
+`dev` fetches the Wavelength runtime, then starts Vite on port 8080. Sign-in needs a configured Supabase project. Uploads need the `sounds` and `clips` buckets.
 
-You’ll need a Supabase project configured for auth and the sounds bucket if you want uploads. Sign in with Discord, a magic link, or a wallet so activity lands on the real account.
+```bash
+npm run wave:fetch
+npm run typecheck
+npm test
+```
 
-## Where we’re headed
+`src/lib/song-day.test.ts` covers the embed allow-list. Auth invariants are `npm run check:auth`.
 
-Plugin Party is a musician's marketplace that started as a ranking tool. The live app is where a producer hands off one piece of a song, pays a fixed bitcoin bounty over Lightning, and finds tools through the people they already trust. Tips use a Wavelength wallet on signet. The keys never sit on a Plugin Party server.
+## What is in place
 
-In place now: a musician's marketplace for one-time production passes, a 96-plugin catalog, a public feed, Discord / email / wallet sign-in, a first step after a new sign-in (pick the plugins you already use, leave a note), notes, guides, clips, and sounds, gas points, super fire, personal rankings, streaks, a Top Contributors board, and bitcoin tipping through Lightning with a Wavelength wallet on signet. Sign-in writes to the real account. There is no local test login.
+Job board with threaded audio, public feed, friends, song of the day, 96-plugin catalog (images in `public/plugins/`), notes, guides, clips, sounds, pairwise rankings, Discord / email / Ethereum / Solana sign-in, gas, super fire, streaks, top 10 and first 10 boards, and non-custodial tips (Wavelength signet, Solana, or a listed link).
 
-The feed is public while the pilot is small. Guests and signed-in producers see the same rankings, notes, guides, clips, and sounds. Two people with the same username stay two accounts; the feed tells them apart by id, not by name. When there are enough producers, switch the signed-in feed back to friends only and leave the public stream for guests.
-
-Next:
-
-- Friends-only feed once the network is big enough to fill it.
-- Richer curator signals from friends and match scores.
-- Better shared listening around sounds and clips.
-- More ways to surface useful notes and guides without burying the personal board.
-
----
-
-Made for producers who want a specific pass done, and better tools from people they trust. Start on the job board, or open a plugin and see what other producers left there.
+The feed is public during the pilot. Two accounts can share a display name. The feed disambiguates with a short id. A later switch can limit the signed-in feed to friends and leave the public stream for guests.

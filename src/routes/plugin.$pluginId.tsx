@@ -29,7 +29,7 @@ function PluginPage() {
     return (
       <Shell>
         <p className="text-sm text-muted">That plugin isn't in the catalog.</p>
-        <Link to="/" className="mt-3 inline-block text-sm font-semibold text-lime">
+        <Link to="/plugins" className="mt-3 inline-block text-sm font-semibold text-lime">
           Back to the board
         </Link>
       </Shell>

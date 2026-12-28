@@ -9,6 +9,8 @@ import {
   onAutoList,
   ownsJob,
   parseNames,
+  satsFromUsd,
+  usdAmount,
   useJobBoard,
   type BoardActor,
   type BoardAudio,
@@ -92,6 +94,11 @@ function readSound(file: File): Promise<BoardAudio> {
   });
 }
 
+function posterProfileId(id: string): string | null {
+  if (!id || id === "me" || id === "guest") return null;
+  return id;
+}
+
 function JobCard({
   job,
   actor,
@@ -106,19 +113,18 @@ function JobCard({
   onOpen: () => void;
 }) {
   const mine = ownsJob(job, actor.id);
+  const posterId = posterProfileId(job.posterId);
+  const label = posterLabel(job, actor);
   return (
-    <li className="min-w-0">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-pressed={selected}
-        className={cn(
-          "flex h-full w-full flex-col border-2 bg-surface p-4 text-left transition-colors duration-150",
-          selected ? "border-lime" : "border-line hover:border-indigo",
-        )}
-      >
+    <li
+      className={cn(
+        "flex h-full min-w-0 flex-col border-2 bg-surface transition-colors duration-150",
+        selected ? "border-lime" : "border-line hover:border-indigo",
+      )}
+    >
+      <button type="button" onClick={onOpen} aria-pressed={selected} className="flex flex-1 flex-col p-4 pb-0 text-left">
         <span className="flex flex-wrap items-center gap-1.5">
-          <Pill tone="neutral">One pass</Pill>
+          <Pill tone="neutral">Bounty</Pill>
           <Pill tone={job.status === "filled" ? "tan" : job.autoAccept ? "lime" : "neutral"}>
             {job.status === "filled" ? "Filled" : job.autoAccept ? "Auto-accept" : "Open"}
           </Pill>
@@ -132,20 +138,32 @@ function JobCard({
             <Pill key={tag}>{tag}</Pill>
           ))}
         </span>
-        <span className="mt-auto flex items-center gap-2 pt-4">
-          <Avatar name={posterLabel(job, actor)} seed={job.posterId} className="h-8 w-8" />
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold">
-              {posterLabel(job, actor)}
-              {job.posterId === "me" ? <span className="font-normal text-muted"> · sample inbox</span> : null}
-              {mine && job.posterId !== "me" ? <span className="font-normal text-muted"> · your post</span> : null}
+      </button>
+      <div className="mt-auto flex items-center gap-2 px-4 pb-4 pt-4">
+        {posterId ? (
+          <Link to="/profile/$userId" params={{ userId: posterId }} className="flex min-w-0 items-center gap-2 hover:text-lime">
+            <Avatar name={label} seed={job.posterId} className="h-8 w-8" />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold">
+                {label}
+                {mine ? <span className="font-normal text-muted"> · your post</span> : null}
+              </span>
+              <span className="block truncate text-xs text-muted">{[job.length, job.turnaround].filter(Boolean).join(" · ")}</span>
             </span>
-            <span className="block truncate text-xs text-muted">
-              {[job.length, job.turnaround].filter(Boolean).join(" · ")}
+          </Link>
+        ) : (
+          <span className="flex min-w-0 items-center gap-2">
+            <Avatar name={label} seed={job.posterId} className="h-8 w-8" />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold">
+                {label}
+                {job.posterId === "me" ? <span className="font-normal text-muted"> · sample inbox</span> : null}
+              </span>
+              <span className="block truncate text-xs text-muted">{[job.length, job.turnaround].filter(Boolean).join(" · ")}</span>
             </span>
           </span>
-        </span>
-      </button>
+        )}
+      </div>
     </li>
   );
 }
@@ -373,7 +391,19 @@ function OwnerThread({
   );
 }
 
-function JobDrawer({ job, actor, onClose }: { job: BoardJob; actor: BoardActor; onClose: () => void }) {
+function JobDrawer({
+  job,
+  actor,
+  signedIn,
+  onNeedSignIn,
+  onClose,
+}: {
+  job: BoardJob;
+  actor: BoardActor;
+  signedIn: boolean;
+  onNeedSignIn: () => void;
+  onClose: () => void;
+}) {
   const allThreads = useJobBoard((state) => state.threads);
   const threads = useMemo(
     () => allThreads.filter((thread) => thread.jobId === job.id),
@@ -425,7 +455,7 @@ function JobDrawer({ job, actor, onClose }: { job: BoardJob; actor: BoardActor; 
       >
         <div className="flex items-start justify-between gap-3 border-b-2 border-line px-4 py-4">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">One pass</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Bounty</p>
             <p className="mt-1 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</p>
             <p className="mt-1 text-xs text-muted">{[job.length, job.turnaround].filter(Boolean).join(" · ")}</p>
           </div>
@@ -444,8 +474,24 @@ function JobDrawer({ job, actor, onClose }: { job: BoardJob; actor: BoardActor; 
           </h2>
           {job.image ? <img src={job.image} alt="" className="mt-4 w-full border-2 border-line object-contain" /> : null}
           <div className="mt-4 flex items-center gap-2">
-            <Avatar name={posterLabel(job, actor)} seed={job.posterId} className="h-8 w-8" />
-            <p className="text-sm font-semibold">{job.posterId === "me" ? "Sample inbox" : mine ? "Your post" : posterLabel(job, actor)}</p>
+            {posterProfileId(job.posterId) ? (
+              <Link
+                to="/profile/$userId"
+                params={{ userId: job.posterId }}
+                className="flex min-w-0 items-center gap-2 hover:text-lime"
+              >
+                <Avatar name={posterLabel(job, actor)} seed={job.posterId} className="h-8 w-8" />
+                <p className="truncate text-sm font-semibold">
+                  {posterLabel(job, actor)}
+                  {mine ? <span className="font-normal text-muted"> · your post</span> : null}
+                </p>
+              </Link>
+            ) : (
+              <>
+                <Avatar name={posterLabel(job, actor)} seed={job.posterId} className="h-8 w-8" />
+                <p className="text-sm font-semibold">{job.posterId === "me" ? "Sample inbox" : posterLabel(job, actor)}</p>
+              </>
+            )}
           </div>
 
           <p className="mt-4 text-sm leading-relaxed text-muted">
@@ -456,7 +502,15 @@ function JobDrawer({ job, actor, onClose }: { job: BoardJob; actor: BoardActor; 
 
           {job.status === "filled" ? (
             <p className="mt-3 text-sm">
-              Filled by <span className="font-semibold">{job.assigneeName}</span>.
+              Filled by{" "}
+              {posterProfileId(job.assigneeId ?? "") ? (
+                <Link to="/profile/$userId" params={{ userId: job.assigneeId ?? "" }} className="font-semibold hover:text-lime">
+                  {job.assigneeName}
+                </Link>
+              ) : (
+                <span className="font-semibold">{job.assigneeName}</span>
+              )}
+              .
             </p>
           ) : null}
 
@@ -503,6 +557,10 @@ function JobDrawer({ job, actor, onClose }: { job: BoardJob; actor: BoardActor; 
               className="mt-4 border-2 border-lime bg-bg p-3"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (!signedIn) {
+                  onNeedSignIn();
+                  return;
+                }
                 claimJob(job.id, actor, claimAddress);
               }}
             >
@@ -527,14 +585,33 @@ function JobDrawer({ job, actor, onClose }: { job: BoardJob; actor: BoardActor; 
               {ownThread ? null : (
                 <p className="text-sm text-muted">No form. A message starts the thread, and they accept or decline.</p>
               )}
-              <Composer emphasis placeholder="I can do this pass…" onSend={(body) => sendMessage(job.id, actor, body)} />
+              <Composer
+                emphasis
+                placeholder="I can do this.."
+                onSend={(body) => {
+                  if (!signedIn) {
+                    onNeedSignIn();
+                    return;
+                  }
+                  sendMessage(job.id, actor, body);
+                }}
+              />
             </div>
           ) : null}
 
           {!mine && job.status === "open" && listed && ownThread?.status !== "accepted" ? (
             <div className="mt-3">
               {writing ? (
-                <Composer placeholder="Or write them first…" onSend={(body) => sendMessage(job.id, actor, body)} />
+                <Composer
+                  placeholder="Or write them first…"
+                  onSend={(body) => {
+                    if (!signedIn) {
+                      onNeedSignIn();
+                      return;
+                    }
+                    sendMessage(job.id, actor, body);
+                  }}
+                />
               ) : (
                 <button type="button" onClick={() => setWriting(true)} className="text-sm font-semibold text-muted hover:text-fg">
                   Message instead
@@ -567,6 +644,7 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
   const postJob = useJobBoard((state) => state.postJob);
   const [brief, setBrief] = useState("");
   const [bounty, setBounty] = useState("25000");
+  const [unit, setUnit] = useState<"sats" | "usd">("sats");
   const [length, setLength] = useState("");
   const [turnaround, setTurnaround] = useState("today");
   const [tags, setTags] = useState("");
@@ -593,12 +671,13 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
   function submit(event: FormEvent) {
     event.preventDefault();
     if (shotBusy) return;
-    const amount = Number(bounty);
+    const raw = Number(bounty);
+    const amount = unit === "usd" ? satsFromUsd(raw) : Math.round(raw);
     if (brief.trim().length < 8) {
       setError("Say what the pass actually is.");
       return;
     }
-    if (!Number.isFinite(amount) || amount < 1000 || amount > 500000) {
+    if (!Number.isFinite(raw) || raw <= 0 || !Number.isFinite(amount) || amount < 1000 || amount > 500000) {
       setError("Bounty stays between 1,000 and 500,000 sats.");
       return;
     }
@@ -646,11 +725,61 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div>
-            <FieldLabel htmlFor="job-bounty">Bounty, sats</FieldLabel>
-            <TextInput id="job-bounty" inputMode="numeric" value={bounty} onChange={(event) => setBounty(event.target.value)} />
+            <FieldLabel htmlFor="job-bounty">Bounty</FieldLabel>
+            <div className="mb-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (unit === "usd") {
+                    const next = satsFromUsd(Number(bounty));
+                    if (Number.isFinite(next) && next > 0) setBounty(String(next));
+                  }
+                  setUnit("sats");
+                }}
+                className={cn(
+                  "h-9 border-2 px-3 text-xs font-bold uppercase tracking-[0.12em]",
+                  unit === "sats" ? "border-lime bg-lime text-ink" : "border-line text-muted",
+                )}
+              >
+                Sats
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (unit === "sats") {
+                    const usd = usdAmount(Number(bounty));
+                    if (Number.isFinite(usd) && usd > 0) setBounty(usd.toFixed(2));
+                  }
+                  setUnit("usd");
+                }}
+                className={cn(
+                  "h-9 border-2 px-3 text-xs font-bold uppercase tracking-[0.12em]",
+                  unit === "usd" ? "border-lime bg-lime text-ink" : "border-line text-muted",
+                )}
+              >
+                Dollars
+              </button>
+            </div>
+            <TextInput
+              id="job-bounty"
+              inputMode="decimal"
+              value={bounty}
+              onChange={(event) => setBounty(event.target.value)}
+            />
             <p className="mt-1 text-xs tabular-nums text-lime">
-              {Number.isFinite(Number(bounty)) && Number(bounty) > 0 ? formatBounty(Math.round(Number(bounty))) : "Enter a bounty in sats"}
+              {(() => {
+                const raw = Number(bounty);
+                if (!Number.isFinite(raw) || raw <= 0) return unit === "usd" ? "Enter a bounty in dollars" : "Enter a bounty in sats";
+                const sats = unit === "usd" ? satsFromUsd(raw) : Math.round(raw);
+                return formatBounty(sats);
+              })()}
             </p>
+            {unit === "sats" ? (
+              <p className="mt-2 text-xs leading-relaxed text-muted">
+                Sats are satoshis, the small pieces a bitcoin is split into. One bitcoin is 100,000,000 sats. A bounty
+                in sats is a fixed amount of bitcoin. The dollar figure next to it is that same amount in dollars.
+              </p>
+            ) : null}
           </div>
           <div>
             <FieldLabel htmlFor="job-length">Length</FieldLabel>
@@ -721,16 +850,15 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
   );
 }
 
-export function JobBoard({ actor, accountName }: { actor: BoardActor; accountName: string }) {
+export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boolean }) {
   const jobs = useJobBoard((state) => state.jobs);
   const threads = useJobBoard((state) => state.threads);
-  const boardName = useJobBoard((state) => state.boardName);
-  const setBoardName = useJobBoard((state) => state.setBoardName);
   const reset = useJobBoard((state) => state.reset);
   const [filter, setFilter] = useState<FilterId>("all");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
 
   useEffect(() => {
     void useJobBoard.persist.rehydrate();
@@ -750,7 +878,6 @@ export function JobBoard({ actor, accountName }: { actor: BoardActor; accountNam
   }, [jobs, filter, query, actor.id]);
 
   const selected = jobs.find((job) => job.id === selectedId) ?? null;
-  const named = Boolean(accountName);
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -761,34 +888,19 @@ export function JobBoard({ actor, accountName }: { actor: BoardActor; accountNam
             For a quick turnaround on something specific. Hand off a piece of your project to an expert in your circle to get help on critical components of your song.
           </p>
         </div>
-        <PrimaryButton type="button" onClick={() => setPosting(true)}>
+        <PrimaryButton
+          type="button"
+          onClick={() => {
+            if (!signedIn) {
+              setNeedsSignIn(true);
+              return;
+            }
+            setPosting(true);
+          }}
+        >
           Post a job
         </PrimaryButton>
       </div>
-
-      {named ? (
-        <p className="mt-4 text-sm text-muted">
-          On this board as <span className="font-semibold text-fg">{accountName}</span>. Auto-accept looks for that name.
-        </p>
-      ) : (
-        <div className="mt-4 max-w-xs">
-          <FieldLabel htmlFor="board-name">Your username</FieldLabel>
-          <TextInput
-            id="board-name"
-            value={boardName}
-            onChange={(event) => setBoardName(event.target.value)}
-            placeholder="voxedit"
-            autoComplete="off"
-          />
-          <p className="mt-1 text-xs text-muted">
-            Used for messages and auto-accept. Try voxedit to take the vocal mix without writing first.{" "}
-            <Link to="/sign-in" className="font-semibold text-lime">
-              Sign in
-            </Link>{" "}
-            to use your account name.
-          </p>
-        </div>
-      )}
 
       <div className="mt-6 flex flex-col gap-3">
         <TextInput
@@ -842,8 +954,30 @@ export function JobBoard({ actor, accountName }: { actor: BoardActor; accountNam
         </ul>
       )}
 
-      {selected ? <JobDrawer job={selected} actor={actor} onClose={() => setSelectedId(null)} /> : null}
+      {selected ? (
+        <JobDrawer
+          job={selected}
+          actor={actor}
+          signedIn={signedIn}
+          onNeedSignIn={() => setNeedsSignIn(true)}
+          onClose={() => setSelectedId(null)}
+        />
+      ) : null}
       {posting ? <PostDialog actor={actor} onClose={() => setPosting(false)} /> : null}
+      {needsSignIn ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 px-4">
+          <div className="w-full max-w-md border-2 border-line bg-surface p-5">
+            <h2 className="font-display text-3xl font-bold">Sign in</h2>
+            <p className="mt-2 text-sm text-muted">Sign in to post a job or accept one. You can still look through the board.</p>
+            <Link to="/sign-in" className="mt-4 inline-flex h-11 items-center border-2 border-lime bg-lime px-4 text-sm font-bold text-ink">
+              Sign in
+            </Link>
+            <button type="button" onClick={() => setNeedsSignIn(false)} className="mt-3 block text-sm font-semibold text-muted hover:text-fg">
+              Not now
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

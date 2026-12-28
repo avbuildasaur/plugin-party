@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import { commitInsertion, touchStreak } from "./ranking";
 import { rankingVoteId, localDay, superCastId, superFireId } from "./social";
 import { blankRankings, CATEGORIES, type Category, type Daw, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type PriceFilter, type PriceType, type User, type Vote } from "./types";
+import type { SongDay } from "./song-day";
 import {
   isAccountId,
   removeFriendship,
@@ -61,10 +62,11 @@ interface PartyState {
   pluginNotes: PluginNote[];
   pluginGuides: PluginGuide[];
   pluginClips: PluginClipPost[];
+  songDays: SongDay[];
   addPluginNote: (pluginId: string, body: string) => Promise<string | null>;
   addPluginGuide: (pluginId: string, title: string, body: string) => Promise<string | null>;
   addPluginClip: (post: PluginClipPost) => void;
-  recordStreak: () => void;
+  recordStreak: (userId?: string) => void;
   votes: Vote[];
   toggleVote: (postId: string, kind: PostKind, authorId: string) => void;
   superFire: (postId: string, authorId: string) => void;
@@ -111,6 +113,7 @@ function partyView(
     pluginNotes: snap.notes,
     pluginGuides: snap.guides,
     pluginClips: snap.clips,
+    songDays: snap.songDays,
     votes: snap.votes,
     chains: snap.chains,
     currentUserId: signedInId && snap.users.some((person) => person.id === signedInId) ? signedInId : "",
@@ -346,6 +349,7 @@ export const useParty = create<PartyState>()(
       pluginNotes: [],
       pluginGuides: [],
       pluginClips: [],
+      songDays: [],
       addPluginNote: (pluginId, body) => {
         const text = body.trim();
         if (!text) return Promise.resolve("Write a note.");
@@ -417,8 +421,9 @@ export const useParty = create<PartyState>()(
         if (saved) void saveStreak(userId, saved.streak);
         void saveGas({ postId: post.id, kind: "clip", authorId: userId, voterId: userId, createdAt: post.createdAt });
       },
-      recordStreak: () => {
-        const meId = get().currentUserId;
+      recordStreak: (userId) => {
+        const meId = userId || get().currentUserId;
+        if (!meId || meId === "guest") return;
         const now = Date.now();
         set((current) => ({ users: bumpStreak(current.users, meId, now) }));
         const saved = get().users.find((user) => user.id === meId);

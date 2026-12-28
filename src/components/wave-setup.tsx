@@ -35,7 +35,7 @@ function walletEngine(): WalletEngine {
   return engine;
 }
 
-export function WaveSetup() {
+export function WaveSetup({ onClose }: { onClose?: () => void }) {
   const [ready, setReady] = useState<WalletEngine | null>(null);
   const [bootError, setBootError] = useState("");
 
@@ -57,12 +57,12 @@ export function WaveSetup() {
 
   return (
     <WavelengthProvider engine={ready}>
-      <SetupForm />
+      <SetupForm onClose={onClose} />
     </WavelengthProvider>
   );
 }
 
-function SetupForm() {
+function SetupForm({ onClose }: { onClose?: () => void }) {
   const { phase, error } = useWallet();
   const { create, createPending, createError } = useWalletCreate();
   const { unlock, unlockPending, unlockError } = useWalletUnlock();
@@ -133,18 +133,26 @@ function SetupForm() {
           <TipQr value={address} />
         </div>
         <p className="mt-3 break-all text-sm font-semibold">{address}</p>
-        <Link to="/profile/$userId" params={{ userId: user?.id ?? "" }} className="mt-4 inline-block text-sm font-semibold text-tan">
-          Back to my profile
-        </Link>
+        {onClose ? (
+          <GhostButton type="button" className="mt-4" onClick={onClose}>
+            Done
+          </GhostButton>
+        ) : (
+          <Link to="/profile/$userId" params={{ userId: user?.id ?? "" }} className="mt-4 inline-block text-sm font-semibold text-tan">
+            Back to my profile
+          </Link>
+        )}
       </div>
     );
   }
 
   return (
     <div>
-      <p className="text-sm leading-relaxed text-muted">
-        This wallet runs in your browser on Bitcoin signet. Write the seed down. It is shown once and cannot be recovered from Plugin Party.
-      </p>
+      {phase === "needsWallet" && !mnemonic ? (
+        <p className="text-sm leading-relaxed text-muted">
+          Pick a password, and store the seed somewhere safe. It is shown once. Plugin Party never stores it, never holds the keys, and cannot recover it. Tips sent here go to this wallet that you own through your key, not through Plugin Party or any other Intermediary. If you'd rather use something else, close this and add a link, handle, or address on your profile.
+        </p>
+      ) : null}
       {phase === "loading" || phase === "runtimeReady" || phase === "starting" || phase === "syncing" ? (
         <p className="mt-4 text-sm text-muted">Starting the wallet…</p>
       ) : null}
@@ -191,7 +199,7 @@ function SetupForm() {
             void onUnlock();
           }}
         >
-          <p className="text-sm text-muted">This browser already has a Wavelength wallet. Enter its password to use the same one.</p>
+          <p className="text-sm text-muted">This browser already has a bitcoin wallet. Enter its password to use the same one.</p>
           <TextInput type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" aria-label="Password" />
           <PrimaryButton type="submit" disabled={unlockPending}>
             {unlockPending ? "Unlocking…" : "Unlock wallet"}
@@ -208,7 +216,7 @@ function SetupForm() {
       {unlockError ? <p className="mt-3 text-sm text-tan">{unlockError.message}</p> : null}
       {depositError ? <p className="mt-3 text-sm text-tan">{depositError.message}</p> : null}
       {error ? <p className="mt-3 text-sm text-tan">{error.message}</p> : null}
-      <GhostButton type="button" className="mt-4" onClick={() => window.close()}>
+      <GhostButton type="button" className="mt-4" onClick={() => (onClose ? onClose() : window.close())}>
         Close
       </GhostButton>
     </div>

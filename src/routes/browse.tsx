@@ -60,11 +60,15 @@ function BrowsePage() {
   return (
     <Shell>
       <div className="mx-auto max-w-5xl">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Catalog</p>
-        <h1 className="font-display text-4xl font-bold tracking-tight">Browse</h1>
-        <p className="mt-2 max-w-xl text-sm text-muted">
-          Search by name or maker. Filters only change what you see — rankings stay mixed.
-        </p>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Plugin Catalog</p>
+        <h1 className="font-display text-4xl font-bold tracking-tight">Browse Plugins</h1>
+        <p className="mt-2 max-w-xl text-sm text-muted">Add the favorite plugins you use to your profile</p>
+        <Link
+          to={account ? "/plugins" : "/sign-in"}
+          className="mt-4 inline-flex h-11 items-center border-2 border-lime bg-lime px-4 text-sm font-bold text-ink"
+        >
+          My Plugins
+        </Link>
 
         <div className="mt-6 grid gap-3 md:grid-cols-4">
           <TextInput

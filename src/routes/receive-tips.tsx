@@ -12,6 +12,17 @@ function ReceiveTipsPage() {
   const [Setup, setSetup] = useState<ComponentType | null>(null);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.crossOriginIsolated) {
+      sessionStorage.removeItem("plugin-party-isolate-reload");
+      return;
+    }
+    if (sessionStorage.getItem("plugin-party-isolate-reload") === "1") return;
+    sessionStorage.setItem("plugin-party-isolate-reload", "1");
+    window.location.reload();
+  }, []);
+
+  useEffect(() => {
     let live = true;
     void import("@/components/wave-setup").then((mod) => {
       if (live) setSetup(() => mod.WaveSetup);
@@ -29,8 +40,8 @@ function ReceiveTipsPage() {
   return (
     <Shell>
       <div className="mx-auto max-w-xl">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Wavelength</p>
-        <h1 className="font-display text-4xl font-bold tracking-tight">Receive tips</h1>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Tips</p>
+        <h1 className="font-display text-4xl font-bold tracking-tight">Your personal bitcoin wallet</h1>
         <div className="mt-6 border-2 border-line bg-surface p-5">
           {Setup ? <Setup /> : <p className="text-sm text-muted">Loading the wallet…</p>}
         </div>

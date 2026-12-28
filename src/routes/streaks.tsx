@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
-import { Shell } from "@/components/shell";
+import { Shell, AccountLinks } from "@/components/shell";
 import { Avatar } from "@/components/ui";
 import { shiftISODate } from "@/lib/ranking";
 import { currentUser, useParty } from "@/lib/store";
@@ -17,7 +17,7 @@ function dayLabel(iso: string): string {
 
 function StreakStrip({ lastDate, current }: { lastDate: string | null; current: number }) {
   if (!lastDate) {
-    return <p className="text-sm text-muted">No streak yet. Rank a plugin, post a note, or upload something to start one.</p>;
+    return <p className="text-sm text-muted">No streak yet. Rank a plugin, post a note, upload something, post a song of the day, or post, accept, or finish a job.</p>;
   }
   const days = Array.from({ length: 14 }, (_, index) => shiftISODate(lastDate, index - 13));
   const activeFrom = shiftISODate(lastDate, -(current - 1));
@@ -56,8 +56,9 @@ function StreaksPage() {
       <div className="mx-auto max-w-3xl">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{user.name}</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">Streaks</h1>
+        <AccountLinks />
         <p className="mt-2 max-w-xl text-sm text-muted">
-          A day counts when you rank a new plugin, post a note, publish a guide, or upload a clip or a sound. More than one of those on the same day still counts as one day.
+          A day counts when you post a job, accept a job, finish a job, post a song or album of the day, rank a new plugin, post a note, publish a guide, or upload a clip or a sound. More than one of those on the same day still counts as one day.
         </p>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2">

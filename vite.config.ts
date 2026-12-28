@@ -144,10 +144,17 @@ function authPopupPlugin(): Plugin {
 
 function waveIsolationPlugin(): Plugin {
   const apply = (req: { url?: string }, res: { setHeader: (name: string, value: string) => void }, next: () => void) => {
-    const url = (req.url ?? "").split("?")[0] ?? "";
-    res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-    res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
+    const raw = req.url ?? "";
+    const url = raw.split("?")[0] ?? "";
+    const query = raw.split("?")[1] ?? "";
+    const walletOnProfile = query.includes("wallet=1") && /\/profile\/[^/]+/.test(url);
+    if (url === "/receive-tips" || url.startsWith("/receive-tips/") || walletOnProfile) {
+      res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+      res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
+    }
     if (url.includes("/wavewalletdk/")) {
+      res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+      res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
       res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
       res.setHeader("Access-Control-Allow-Origin", "*");
     }

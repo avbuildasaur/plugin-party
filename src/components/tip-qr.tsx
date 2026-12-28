@@ -21,3 +21,15 @@ export function TipQr({ value }: { value: string }) {
   if (!src) return <div className="h-[220px] w-[220px] border-2 border-line bg-bg" />;
   return <img src={src} alt="" width={220} height={220} className="border-2 border-line" />;
 }
+
+export function PayCode({ href, display }: { href: string; display: string }) {
+  return (
+    <div>
+      <div className="flex justify-center">
+        <TipQr value={href} />
+      </div>
+      <p className="mt-3 break-all text-sm font-semibold">{display}</p>
+      {href !== display ? <p className="mt-1 break-all text-sm text-muted">{href}</p> : null}
+    </div>
+  );
+}

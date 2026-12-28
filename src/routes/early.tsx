@@ -13,14 +13,14 @@ function EarlyPage() {
   const rows = users
     .filter((user) => user.id !== "guest" && user.joinedAt)
     .sort((a, b) => (a.joinedAt ?? 0) - (b.joinedAt ?? 0))
-    .slice(0, 5);
+    .slice(0, 10);
 
   return (
     <Shell>
       <div className="mx-auto max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">First five</p>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">First ten</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">Early Adopters</h1>
-        <p className="mt-2 text-sm text-muted">The first five accounts to sign in. Signing in is enough. A post is not required.</p>
+        <p className="mt-2 text-sm text-muted">The first ten accounts to sign in. Signing in is enough. A post is not required.</p>
         {rows.length === 0 ? (
           <p className="mt-8 text-sm text-muted">No one has signed in yet.</p>
         ) : (

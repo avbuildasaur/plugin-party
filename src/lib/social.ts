@@ -154,11 +154,13 @@ export function gasPointsForKind(kind: Vote["kind"] | string | undefined): numbe
 }
 
 export const JOB_GAS_POINTS = 5;
+export const SONG_GAS_POINTS = 5;
 
 export function gasPointsForVote(vote: { kind?: string; postId?: string }): number {
   if (vote.postId?.startsWith("super:")) return SUPER_FIRE_POINTS;
   if (vote.postId?.startsWith("supercast:")) return SUPER_FIRE_CAST_POINTS;
   if (vote.postId?.startsWith("jobpost:") || vote.postId?.startsWith("jobaccept:")) return JOB_GAS_POINTS;
+  if (vote.postId?.startsWith("sotd:")) return SONG_GAS_POINTS;
   return gasPointsForKind(vote.kind);
 }
 
@@ -204,7 +206,7 @@ export function leaderboard(
       count: contributorPoints(user, votes, posts, options.period, options.now),
     }));
   rows.sort((a, b) => b.count - a.count || a.user.name.localeCompare(b.user.name));
-  return rows.slice(0, 20);
+  return rows.slice(0, 10);
 }
 
 export function totalRanked(user: User): number {

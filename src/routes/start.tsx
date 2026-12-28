@@ -56,7 +56,7 @@ function StartPage() {
     );
   }
   if (!account) return <Navigate to="/sign-in" replace />;
-  if (already && step === "pick") return <Navigate to="/" replace />;
+  if (already && step === "pick") return <Navigate to="/plugins" replace />;
 
   function toggle(id: string) {
     setPicked((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
@@ -273,7 +273,7 @@ function StartPage() {
               super fire. You only get one a day, for the best thing you saw. They get 10 gas points. You get 2.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link to="/">
+              <Link to="/plugins">
                 <PrimaryButton type="button">See your plugins</PrimaryButton>
               </Link>
               <Link

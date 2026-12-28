@@ -30,7 +30,7 @@ function RankPage() {
       <main className="grid min-h-dvh place-items-center bg-bg px-6 text-center">
         <div>
           <p className="font-display text-3xl font-bold">Plugin missing</p>
-          <Link to="/" className="mt-4 inline-block text-sm font-semibold text-lime">
+          <Link to="/plugins" className="mt-4 inline-block text-sm font-semibold text-lime">
             Back to the board
           </Link>
         </div>
@@ -78,7 +78,7 @@ function Duel({ pluginId }: { pluginId: string }) {
       setRankError(message);
       return;
     }
-    void navigate({ to: "/" });
+    void navigate({ to: "/plugins" });
   }
 
   function choose(candidateWins: boolean) {
@@ -99,7 +99,7 @@ function Duel({ pluginId }: { pluginId: string }) {
   return (
     <main className="flex min-h-dvh flex-col bg-bg px-4 py-5 text-fg md:px-8">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
-        <Link to="/" className="text-sm font-medium text-muted hover:text-fg">
+        <Link to="/plugins" className="text-sm font-medium text-muted hover:text-fg">
           Cancel
         </Link>
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">

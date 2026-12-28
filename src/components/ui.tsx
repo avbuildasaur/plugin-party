@@ -69,10 +69,19 @@ export function PluginArt({
   className?: string;
 }) {
   const src = useAssetSrc(plugin.image);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
   return (
     <div className={cn("relative shrink-0 overflow-hidden border-2 border-line bg-[#0c1018]", className)}>
-      {src ? (
-        <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />
+      {src && !failed ? (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="h-full w-full object-contain"
+        />
       ) : (
         <span className="grid h-full w-full place-items-center bg-indigo/30 font-display text-2xl font-bold text-tan">
           {plugin.name.slice(0, 1)}

@@ -23,14 +23,7 @@ export function SolanaTip({
   const [signature, setSignature] = useState("");
   const [sending, setSending] = useState(false);
 
-  if (self) {
-    if (!myAddress) return null;
-    return (
-      <p className="mt-4 text-sm text-muted">
-        Solana tips arrive at <span className="font-semibold text-fg">{shortenSolanaAddress(myAddress)}</span>
-      </p>
-    );
-  }
+  if (self) return null;
 
   if (!recipientAddress) return null;
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
-import { Shell } from "@/components/shell";
+import { Shell, AccountLinks } from "@/components/shell";
 import { SolanaTip } from "@/components/solana-tip";
 import { ReceiveTips } from "@/components/receive-tips";
 import { Avatar, cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
@@ -116,6 +116,11 @@ function ProfilePage() {
           avatarUrl={person?.avatarUrl}
           onSave={updateProfile}
         />
+        {mine ? (
+          <div className="mt-8">
+            <AccountLinks />
+          </div>
+        ) : null}
         {person ? (
           <>
             <SolanaTip self={Boolean(mine)} recipientName={name} recipientAddress={person.solanaAddress ?? ""} />
@@ -234,7 +239,7 @@ function ProfilePage() {
             <div className="flex items-end justify-between gap-3">
               <h2 className="font-display text-2xl font-bold">{mine ? "My plugins" : "Plugins"}</h2>
               {mine ? (
-                <Link to="/" className="text-sm font-semibold text-lime">
+                <Link to="/plugins" className="text-sm font-semibold text-lime">
                   All ranked plugins
                 </Link>
               ) : (
@@ -382,7 +387,7 @@ function StatsBoard({
                 : "Contributing behind the scenes."}
             </p>
           ) : (
-            <p className="mt-2 text-sm text-muted">Guides count as 3. Notes, clips, sounds, and rankings count as 1. Posting or accepting a job is 5. A super fire is 10 for them and 2 for you.</p>
+            <p className="mt-2 text-sm text-muted">Guides count as 3. Notes, clips, sounds, and rankings count as 1. Posting or accepting a job is 5. A song or album of the day is 5. A super fire is 10 for them and 2 for you.</p>
           )}
         </div>
         <div className="border-b-2 border-line px-5 py-6 sm:border-b-0">

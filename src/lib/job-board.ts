@@ -82,6 +82,15 @@ export function formatSats(value: number): string {
 
 /** USD per bitcoin, 26 Dec 2026. */
 const BTC_USD = 49300;
+const SATS_PER_BTC = 100_000_000;
+
+export function satsFromUsd(usd: number): number {
+  return Math.round((usd / BTC_USD) * SATS_PER_BTC);
+}
+
+export function usdAmount(sats: number): number {
+  return (sats / SATS_PER_BTC) * BTC_USD;
+}
 
 export function formatUsd(sats: number): string {
   const usd = (sats / 100_000_000) * BTC_USD;
@@ -445,6 +454,7 @@ export const useJobBoard = create<JobBoardState>()(
         };
         set({ jobs: [job, ...get().jobs] });
         useParty.getState().awardJobGas(actor.id, `jobpost:${job.id}`);
+        useParty.getState().recordStreak(actor.id);
       },
       setAccess: (jobId, actor, autoAccept, names) => {
         set({
@@ -504,6 +514,8 @@ export const useJobBoard = create<JobBoardState>()(
           messages: [...get().messages, note],
         });
         useParty.getState().awardJobGas(thread.workerId, `jobaccept:${job.id}`);
+        useParty.getState().recordStreak(actor.id);
+        useParty.getState().recordStreak(thread.workerId);
       },
       declineThread: (threadId, actor) => {
         const thread = get().threads.find((item) => item.id === threadId);
@@ -567,6 +579,7 @@ export const useJobBoard = create<JobBoardState>()(
           ],
         });
         useParty.getState().awardJobGas(actor.id, `jobaccept:${jobId}`);
+        useParty.getState().recordStreak(actor.id);
       },
       setWorkerAddress: (jobId, actor, address) => {
         set({
@@ -591,6 +604,7 @@ export const useJobBoard = create<JobBoardState>()(
             return { ...job, bountyReceived: true };
           }),
         });
+        useParty.getState().recordStreak(actor.id);
       },
       reset: () => set(freshBoard()),
     }),

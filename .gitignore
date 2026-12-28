@@ -10,7 +10,7 @@ screenshots
 *.log
 .DS_Store
 
-# Uncompressed Wavelength wasm is ~128MB. GitHub rejects files over 100MB.
-# The worker loads wavewalletdk.wasm.gz first.
-public/wavewalletdk/**/wavewalletdk.wasm
+# Wavelength runtime. Fetched by scripts/fetch-wave-assets.mjs at build time.
+# Uncompressed wasm is ~128MB. GitHub rejects files over 100MB.
+public/wavewalletdk/
 attachments/

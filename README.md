@@ -43,7 +43,7 @@ On your profile, the Tips section explains the wallet and has **Receive tips**. 
 
 Every note, guide, clip, and sound has a **Tip** button in the bottom-right of the card. If tipping is on, the dialog shows that producer’s QR and address: scan it with a bitcoin wallet, or copy the address. The payment goes straight to them. If tipping is off, the dialog says this creator has not enabled tipping, and that it can be turned on from the My profile page.
 
-The wallet runs in the browser on Bitcoin signet (Wavelength’s test network), not mainnet. The runtime is the Wavelength worker and wasm served from `/wavewalletdk/v0.2.1/`. The compressed wasm is in the repo. The uncompressed fallback is too large for GitHub and is generated locally only if the compressed file fails to load.
+The wallet runs in the browser on Bitcoin signet (Wavelength’s test network), not mainnet. The runtime is fetched at build time from the Wavelength v0.2.1 release into `/wavewalletdk/v0.2.1/`. It is not committed. The worker loads `wavewalletdk.wasm.gz` first.
 
 ## A musician's marketplace
 

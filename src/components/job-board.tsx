@@ -935,6 +935,8 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
 export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boolean }) {
   const jobs = useJobBoard((state) => state.jobs);
   const threads = useJobBoard((state) => state.threads);
+  const syncError = useJobBoard((state) => state.syncError);
+  const syncBoard = useJobBoard((state) => state.syncBoard);
   const [filter, setFilter] = useState<FilterId>("all");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -942,8 +944,16 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
   const [needsSignIn, setNeedsSignIn] = useState(false);
 
   useEffect(() => {
-    void useJobBoard.persist.rehydrate();
-  }, []);
+    const ready = useJobBoard.persist.rehydrate();
+    void Promise.resolve(ready).then(() => syncBoard());
+    const timer = window.setInterval(() => void syncBoard(), 20000);
+    const onFocus = () => void syncBoard();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [syncBoard]);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -1014,6 +1024,7 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
       <div className="mt-4 flex items-center justify-between gap-3">
         <p className="text-sm text-muted">{visible.length} jobs</p>
       </div>
+      {syncError ? <p className="mt-2 text-sm text-tan">{syncError}</p> : null}
 
       {visible.length === 0 ? (
         <p className="mt-6 text-sm text-muted">Nothing on the board matches.</p>

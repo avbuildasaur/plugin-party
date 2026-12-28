@@ -72,7 +72,7 @@ function ProfilePage() {
   );
 
   useEffect(() => {
-    void useJobBoard.persist.rehydrate();
+    void Promise.resolve(useJobBoard.persist.rehydrate()).then(() => useJobBoard.getState().syncBoard());
   }, []);
 
   useEffect(() => {

@@ -1,0 +1,172 @@
+import type { BoardJob, BoardMessage, BoardThread } from "@/lib/job-board";
+import { isAccountId } from "@/lib/remote";
+import { supabase } from "@/lib/supabase";
+
+interface JobRow {
+  id: string;
+  poster_id: string;
+  poster_name: string;
+  brief: string;
+  bounty_sats: number;
+  length: string;
+  turnaround: string;
+  tags: string[] | null;
+  image: string | null;
+  auto_accept: boolean;
+  auto_accept_names: string[] | null;
+  status: "open" | "filled";
+  assignee_id: string | null;
+  assignee_name: string | null;
+  worker_address: string | null;
+  bounty_sent: boolean;
+  bounty_received: boolean;
+  created_at: string;
+}
+
+interface ThreadRow {
+  id: string;
+  job_id: string;
+  worker_id: string;
+  worker_name: string;
+  status: "open" | "accepted" | "declined";
+}
+
+interface MessageRow {
+  id: string;
+  thread_id: string;
+  author_id: string;
+  author_name: string;
+  body: string;
+  created_at: string;
+}
+
+function stamp(value: string): number {
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : Date.now();
+}
+
+function missingTable(message: string | undefined): boolean {
+  return /schema cache|does not exist|Could not find the table/i.test(message ?? "");
+}
+
+export function jobRow(job: BoardJob) {
+  return {
+    id: job.id,
+    poster_id: job.posterId,
+    poster_name: job.posterName,
+    brief: job.brief,
+    bounty_sats: job.bountySats,
+    length: job.length,
+    turnaround: job.turnaround,
+    tags: job.tags,
+    image: job.image ?? null,
+    auto_accept: job.autoAccept,
+    auto_accept_names: job.autoAcceptNames,
+    status: job.status,
+    assignee_id: job.assigneeId && isAccountId(job.assigneeId) ? job.assigneeId : null,
+    assignee_name: job.assigneeName ?? null,
+    worker_address: job.workerAddress ?? null,
+    bounty_sent: Boolean(job.bountySent),
+    bounty_received: Boolean(job.bountyReceived),
+    created_at: new Date(job.createdAt).toISOString(),
+  };
+}
+
+function fromJob(row: JobRow): BoardJob {
+  return {
+    id: row.id,
+    posterId: row.poster_id,
+    posterName: row.poster_name,
+    brief: row.brief,
+    bountySats: row.bounty_sats,
+    length: row.length,
+    turnaround: row.turnaround,
+    tags: row.tags ?? [],
+    image: row.image ?? undefined,
+    autoAccept: row.auto_accept,
+    autoAcceptNames: row.auto_accept_names ?? [],
+    status: row.status,
+    assigneeId: row.assignee_id ?? undefined,
+    assigneeName: row.assignee_name ?? undefined,
+    workerAddress: row.worker_address ?? undefined,
+    bountySent: row.bounty_sent,
+    bountyReceived: row.bounty_received,
+    createdAt: stamp(row.created_at),
+  };
+}
+
+export async function fetchBoard(): Promise<
+  { jobs: BoardJob[]; threads: BoardThread[]; messages: BoardMessage[] } | { error: string }
+> {
+  const [jobs, threads, messages] = await Promise.all([
+    supabase.from("jobs").select("*").order("created_at", { ascending: false }),
+    supabase.from("job_threads").select("*"),
+    supabase.from("job_messages").select("*").order("created_at", { ascending: true }),
+  ]);
+  const failed = jobs.error ?? threads.error ?? messages.error;
+  if (failed) {
+    return {
+      error: missingTable(failed.message)
+        ? "Job tables are not on the server yet. Run supabase/jobs.sql in the Supabase SQL editor."
+        : failed.message,
+    };
+  }
+  return {
+    jobs: ((jobs.data ?? []) as JobRow[]).map(fromJob),
+    threads: ((threads.data ?? []) as ThreadRow[]).map((row) => ({
+      id: row.id,
+      jobId: row.job_id,
+      workerId: row.worker_id,
+      workerName: row.worker_name,
+      status: row.status,
+    })),
+    messages: ((messages.data ?? []) as MessageRow[]).map((row) => ({
+      id: row.id,
+      threadId: row.thread_id,
+      authorId: row.author_id,
+      authorName: row.author_name,
+      body: row.body,
+      createdAt: stamp(row.created_at),
+    })),
+  };
+}
+
+export async function saveJob(job: BoardJob): Promise<string | null> {
+  if (!isAccountId(job.posterId)) return "Sign in again.";
+  const row = jobRow(job);
+  const saved = await supabase.from("jobs").upsert(row, { onConflict: "id" });
+  if (!saved.error) return null;
+  if (missingTable(saved.error.message)) return "Job tables are not on the server yet. Run supabase/jobs.sql in the Supabase SQL editor.";
+  return saved.error.message;
+}
+
+export async function saveThread(thread: BoardThread): Promise<string | null> {
+  if (!isAccountId(thread.workerId)) return "Sign in again.";
+  const saved = await supabase.from("job_threads").upsert(
+    {
+      id: thread.id,
+      job_id: thread.jobId,
+      worker_id: thread.workerId,
+      worker_name: thread.workerName,
+      status: thread.status,
+    },
+    { onConflict: "id" },
+  );
+  return saved.error?.message ?? null;
+}
+
+export async function saveMessage(message: BoardMessage): Promise<string | null> {
+  if (!isAccountId(message.authorId) || !message.body.trim()) return null;
+  const saved = await supabase.from("job_messages").upsert(
+    {
+      id: message.id,
+      thread_id: message.threadId,
+      author_id: message.authorId,
+      author_name: message.authorName,
+      body: message.body,
+      created_at: new Date(message.createdAt).toISOString(),
+    },
+    { onConflict: "id" },
+  );
+  return saved.error?.message ?? null;
+}

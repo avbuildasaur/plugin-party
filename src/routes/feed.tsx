@@ -138,7 +138,7 @@ function FeedPage() {
   const [sounds, setSounds] = useState<SoundRow[]>([]);
 
   useEffect(() => {
-    void useJobBoard.persist.rehydrate();
+    void Promise.resolve(useJobBoard.persist.rehydrate()).then(() => useJobBoard.getState().syncBoard());
   }, []);
 
   useEffect(() => {

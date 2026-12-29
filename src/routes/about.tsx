@@ -44,8 +44,7 @@ function AboutPage() {
         <section className="mt-10">
           <h2 className="font-display text-2xl font-bold">Plugins</h2>
           <p className="mt-3 text-sm leading-relaxed text-muted">
-            The site is called Plugin Party because the tools you reach for are part of who you are as a producer. Add
-            the plugins you actually use to your profile, and write how you use them. A note or a guide shows your
+            Add the plugins you actually use to your profile, and write how you use them. A note or a guide shows your
             working method, and it gives the rest of the town hall something they can learn from.
           </p>
           <p className="mt-3 text-sm leading-relaxed text-muted">

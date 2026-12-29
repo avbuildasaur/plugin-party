@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
-import { MakerLink, PluginArt, PluginBlurb, PluginMeta, SelectInput, TextInput, cn } from "@/components/ui";
+import { GhostButton, MakerLink, PluginArt, PluginBlurb, PluginMeta, SelectInput, TextInput, cn } from "@/components/ui";
 import { filterCatalog, findStanding } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
@@ -48,8 +48,10 @@ function PriceToggle({ value, onChange }: { value: PriceFilter; onChange: (next:
 }
 
 function BrowsePage() {
+  const navigate = useNavigate();
   const plugins = useParty((state) => state.plugins);
   const user = useParty(currentUser);
+  const setActiveCategory = useParty((state) => state.setActiveCategory);
   const { user: account } = useSupabaseAuth();
   const [text, setText] = useState("");
   const [category, setCategory] = useState<Category | "all">("all");
@@ -133,8 +135,18 @@ function BrowsePage() {
                       </p>
                     ) : null}
                   </Link>
-                  <div className="px-4 pb-4 pt-3">
+                  <div className="flex flex-col gap-3 px-4 pb-4 pt-3">
                     <MakerLink plugin={plugin} />
+                    <GhostButton
+                      type="button"
+                      className="w-full !bg-bg"
+                      onClick={() => {
+                        setActiveCategory(plugin.category);
+                        void navigate({ to: "/rank/$pluginId", params: { pluginId: plugin.id } });
+                      }}
+                    >
+                      {account && standing ? "Re-rank" : "Add to profile"}
+                    </GhostButton>
                   </div>
                 </li>
               );

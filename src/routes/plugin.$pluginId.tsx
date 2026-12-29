@@ -88,7 +88,7 @@ function PluginPage() {
                   void navigate({ to: "/rank/$pluginId", params: { pluginId: plugin.id } });
                 }}
               >
-                {standing ? "Re-rank" : "Rank this"}
+                {standing ? "Re-rank" : "Add to profile"}
               </PrimaryButton>
             </div>
           </div>

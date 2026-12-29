@@ -129,9 +129,39 @@ export const GAS_POINTS: Record<Vote["kind"], number> = {
   ranking: 1,
 };
 
+/** Stored on the gas table as post_id prefixes so they fit the existing kind check. */
+export const SUPER_FIRE_POINTS = 10;
+export const SUPER_FIRE_CAST_POINTS = 2;
+
+export function superFireId(postId: string): string {
+  return `super:${postId}`;
+}
+
+export function superCastId(postId: string): string {
+  return `supercast:${postId}`;
+}
+
+export function localDay(timestamp: number): string {
+  const date = new Date(timestamp);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 export function gasPointsForKind(kind: Vote["kind"] | string | undefined): number {
   if (!kind) return 1;
   return GAS_POINTS[kind as Vote["kind"]] ?? 1;
+}
+
+export const JOB_GAS_POINTS = 5;
+export const SONG_GAS_POINTS = 5;
+
+export function gasPointsForVote(vote: { kind?: string; postId?: string }): number {
+  if (vote.postId?.startsWith("super:")) return SUPER_FIRE_POINTS;
+  if (vote.postId?.startsWith("supercast:")) return SUPER_FIRE_CAST_POINTS;
+  if (vote.postId?.startsWith("jobpost:") || vote.postId?.startsWith("jobaccept:")) return JOB_GAS_POINTS;
+  if (vote.postId?.startsWith("sotd:")) return SONG_GAS_POINTS;
+  return gasPointsForKind(vote.kind);
 }
 
 export function contributorPoints(
@@ -145,7 +175,7 @@ export function contributorPoints(
   const inPeriod = (timestamp: number) => timestamp >= cutoff;
   const votePoints = votes
     .filter((vote) => vote.authorId === user.id && inPeriod(vote.createdAt))
-    .reduce((sum, vote) => sum + gasPointsForKind(vote.kind), 0);
+    .reduce((sum, vote) => sum + gasPointsForVote(vote), 0);
   const missingSelf = posts
     .filter(
       (post) =>
@@ -176,7 +206,7 @@ export function leaderboard(
       count: contributorPoints(user, votes, posts, options.period, options.now),
     }));
   rows.sort((a, b) => b.count - a.count || a.user.name.localeCompare(b.user.name));
-  return rows.slice(0, 20);
+  return rows.slice(0, 10);
 }
 
 export function totalRanked(user: User): number {

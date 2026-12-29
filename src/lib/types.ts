@@ -65,6 +65,15 @@ export interface User {
   avatarUrl?: string;
   /** Solana address for producers who signed in with a Solana wallet. */
   solanaAddress?: string;
+  /** Earliest sign-in or post we can see for this producer. */
+  joinedAt?: number;
+  /** Wavelength receive address. Hidden while tipping is off, but not deleted. */
+  tipAddress?: string;
+  tippingEnabled?: boolean;
+  /** Venmo, Cash App, or any other way this producer wants to be paid. */
+  payouts?: PayoutMethod[];
+  /** "bitcoin" or a payout id. The method shown first when someone tips them. */
+  preferredPayout?: string;
 }
 
 export interface PluginChain {
@@ -101,6 +110,16 @@ export interface PluginClipPost {
 }
 
 export type PostKind = "note" | "guide" | "clip" | "sound" | "ranking";
+
+export type PayoutKind = "venmo" | "cashapp" | "other";
+
+export interface PayoutMethod {
+  id: string;
+  kind: PayoutKind;
+  label: string;
+  /** What they typed: a handle, cashtag, link, or address. */
+  detail: string;
+}
 
 export interface Vote {
   postId: string;

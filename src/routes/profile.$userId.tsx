@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
-import { Shell } from "@/components/shell";
+import { Shell, AccountLinks } from "@/components/shell";
 import { SolanaTip } from "@/components/solana-tip";
+import { ReceiveTips } from "@/components/receive-tips";
 import { Avatar, cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
-import { uploadAvatar } from "@/lib/remote";
+import { isRealProfile, uploadAvatar } from "@/lib/remote";
 import { contributorPoints, totalRanked } from "@/lib/social";
 import { useParty } from "@/lib/store";
+import { formatBounty, useJobBoard } from "@/lib/job-board";
 import { supabase } from "@/lib/supabase";
+import { isMockAccount } from "@/lib/mock-accounts";
 import { CATEGORIES, CATEGORY_LABEL, type PluginChain, type RankEntry, type User } from "@/lib/types";
 
 export const Route = createFileRoute("/profile/$userId")({
@@ -38,8 +41,10 @@ function ProfilePage() {
   const notes = useParty((state) => state.pluginNotes ?? []);
   const guides = useParty((state) => state.pluginGuides ?? []);
   const clips = useParty((state) => state.pluginClips ?? []);
+  const jobs = useJobBoard((state) => state.jobs);
   const chains = useParty((state) => state.chains ?? []);
   const currentUserId = useParty((state) => state.currentUserId);
+  const profilesLoaded = useParty((state) => state.profilesLoaded);
   const setBehindTheScenes = useParty((state) => state.setBehindTheScenes);
   const updateProfile = useParty((state) => state.updateProfile);
   const saveChains = useParty((state) => state.saveChains);
@@ -54,6 +59,22 @@ function ProfilePage() {
   const ranked = person ? rankedEntries(person) : [];
   const top = ranked.slice(0, 3);
   const byId = useMemo(() => new Map(plugins.map((plugin) => [plugin.id, plugin])), [plugins]);
+  const writing = useMemo(
+    () =>
+      [
+        ...notes
+          .filter((post) => post.userId === userId)
+          .map((post) => ({ kind: "note" as const, id: post.id, pluginId: post.pluginId, title: "", body: post.body, createdAt: post.createdAt })),
+        ...guides
+          .filter((post) => post.userId === userId)
+          .map((post) => ({ kind: "guide" as const, id: post.id, pluginId: post.pluginId, title: post.title, body: post.body, createdAt: post.createdAt })),
+      ].sort((a, b) => b.createdAt - a.createdAt),
+    [notes, guides, userId],
+  );
+
+  useEffect(() => {
+    void Promise.resolve(useJobBoard.persist.rehydrate()).then(() => useJobBoard.getState().syncBoard());
+  }, []);
 
   useEffect(() => {
     if (!highlight.startsWith("post-rank-")) return;
@@ -65,6 +86,10 @@ function ProfilePage() {
   const [soundCount, setSoundCount] = useState(0);
 
   useEffect(() => {
+    if (isMockAccount(userId)) {
+      setSoundCount(0);
+      return;
+    }
     let cancel = false;
     void supabase
       .from("sounds")
@@ -78,7 +103,33 @@ function ProfilePage() {
     };
   }, [userId]);
 
-  const name = person?.name && person.name !== "You" ? person.name : userId;
+  const postedJobs = jobs.filter((job) => job.posterId === userId);
+  const completedJobs = jobs.filter((job) => job.status === "filled" && job.assigneeId === userId);
+  const missing = !isRealProfile(userId) || (profilesLoaded && !person);
+
+  if (missing) {
+    return (
+      <Shell>
+        <div className="mx-auto max-w-3xl">
+          <h1 className="font-display text-4xl font-bold tracking-tight">No profile here</h1>
+          <p className="mt-2 text-sm text-muted">That link isn't a signed-in producer.</p>
+          <Link to="/feed" className="mt-4 inline-block text-sm font-semibold text-lime">
+            Back to the feed
+          </Link>
+        </div>
+      </Shell>
+    );
+  }
+
+  if (!person) {
+    return (
+      <Shell>
+        <p className="text-sm text-muted">Loading…</p>
+      </Shell>
+    );
+  }
+
+  const name = person.name && person.name !== "You" ? person.name : "Producer";
 
   return (
     <Shell>
@@ -90,8 +141,16 @@ function ProfilePage() {
           avatarUrl={person?.avatarUrl}
           onSave={updateProfile}
         />
+        {mine ? (
+          <div className="mt-8">
+            <AccountLinks />
+          </div>
+        ) : null}
         {person ? (
-          <SolanaTip self={Boolean(mine)} recipientName={name} recipientAddress={person.solanaAddress ?? ""} />
+          <>
+            <SolanaTip self={Boolean(mine)} recipientName={name} recipientAddress={person.solanaAddress ?? ""} />
+            <ReceiveTips userId={person.id} mine={Boolean(mine)} />
+          </>
         ) : null}
         {person ? (
           <StatsBoard
@@ -126,12 +185,86 @@ function ProfilePage() {
           </label>
         ) : null}
 
+        <section className="mt-8">
+          <h2 className="font-display text-2xl font-bold">Notes and guides</h2>
+          {writing.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">No notes or guides yet.</p>
+          ) : (
+            <ul className="mt-3 flex flex-col gap-2">
+              {writing.map((post) => {
+                const plugin = byId.get(post.pluginId);
+                return (
+                  <li key={`${post.kind}-${post.id}`}>
+                    <Link
+                      to="/plugin/$pluginId"
+                      params={{ pluginId: post.pluginId }}
+                      hash={`post-${post.kind}-${post.id}`}
+                      className="block min-w-0 border-2 border-line bg-surface px-4 py-3 hover:border-tan"
+                    >
+                      <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">
+                        {post.kind === "guide" ? "Guide" : "Note"}
+                        {plugin ? ` · ${plugin.name}` : ""}
+                      </p>
+                      {post.title ? <p className="mt-1 break-words font-semibold">{post.title}</p> : null}
+                      <p className="mt-1 line-clamp-3 break-words text-sm leading-relaxed text-fg">{post.body}</p>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="mt-8">
+          <h2 className="font-display text-2xl font-bold">Jobs</h2>
+          <div className="mt-4 grid gap-6 sm:grid-cols-2">
+            <div>
+              <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Posted</h3>
+              {postedJobs.length === 0 ? (
+                <p className="mt-3 text-sm text-muted">No jobs posted yet.</p>
+              ) : (
+                <ul className="mt-3 flex flex-col gap-2">
+                  {postedJobs.map((job) => (
+                    <li key={job.id}>
+                      <Link to="/jobs" className="block min-w-0 border-2 border-line bg-surface px-4 py-3 hover:border-tan">
+                        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">
+                          {job.status === "filled" ? "Filled" : "Open"}
+                        </p>
+                        <p className="mt-1 line-clamp-3 text-sm leading-relaxed">{job.problem || job.brief}</p>
+                        <p className="mt-2 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <h3 className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Completed</h3>
+              {completedJobs.length === 0 ? (
+                <p className="mt-3 text-sm text-muted">No jobs completed yet.</p>
+              ) : (
+                <ul className="mt-3 flex flex-col gap-2">
+                  {completedJobs.map((job) => (
+                    <li key={job.id}>
+                      <Link to="/jobs" className="block min-w-0 border-2 border-line bg-surface px-4 py-3 hover:border-tan">
+                        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">For {job.posterName}</p>
+                        <p className="mt-1 line-clamp-3 text-sm leading-relaxed">{job.problem || job.brief}</p>
+                        <p className="mt-2 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </section>
+
         {person ? (
           <section className="mt-8">
             <div className="flex items-end justify-between gap-3">
               <h2 className="font-display text-2xl font-bold">{mine ? "My plugins" : "Plugins"}</h2>
               {mine ? (
-                <Link to="/" className="text-sm font-semibold text-lime">
+                <Link to="/plugins" className="text-sm font-semibold text-lime">
                   All ranked plugins
                 </Link>
               ) : (
@@ -279,7 +412,7 @@ function StatsBoard({
                 : "Contributing behind the scenes."}
             </p>
           ) : (
-            <p className="mt-2 text-sm text-muted">Guides count as 3. Notes, clips, sounds, and rankings count as 1.</p>
+            <p className="mt-2 text-sm text-muted">Guides count as 3. Notes, clips, sounds, and rankings count as 1. Posting or accepting a job is 5. A song or album of the day is 5. A super fire is 10 for them and 2 for you.</p>
           )}
         </div>
         <div className="border-b-2 border-line px-5 py-6 sm:border-b-0">
@@ -288,11 +421,11 @@ function StatsBoard({
           <p className="mt-2 text-sm text-muted">Across every category on the board.</p>
         </div>
       </div>
-      <ul className="grid grid-cols-2 border-t-2 border-line sm:grid-cols-4">
+      <ul className="grid grid-cols-2 border-t-2 border-line md:grid-cols-4">
         {posts.map((post, index) => (
           <li
             key={post.label}
-            className={`border-line px-5 py-4 ${index % 2 === 0 ? "border-r-2 sm:border-r-0" : ""} ${index < 2 ? "border-b-2 sm:border-b-0" : ""} ${index > 0 ? "sm:border-l-2" : ""}`}
+            className={`min-w-0 border-line px-4 py-4 sm:px-5 ${index % 2 === 0 ? "border-r-2 md:border-r-0" : ""} ${index < 2 ? "border-b-2 md:border-b-0" : ""} ${index > 0 ? "md:border-l-2" : ""}`}
           >
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{post.label}</p>
             <p className="mt-1 font-display text-4xl font-bold tabular-nums">{post.count}</p>
@@ -386,7 +519,7 @@ function ProfileHeader({
         ) : null}
       </div>
       <div className="min-w-0 flex-1">
-        <h1 className="font-display text-4xl font-bold">{name}</h1>
+        <h1 className="break-words font-display text-3xl font-bold sm:text-4xl">{name}</h1>
         {mine ? (
           <div className="mt-4 max-w-md">
             <FieldLabel htmlFor="profile-bio">Description</FieldLabel>

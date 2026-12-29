@@ -1,11 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { commitInsertion, touchStreak } from "./ranking";
-import { rankingVoteId } from "./social";
-import { CATALOG } from "./catalog";
-import { resolvePluginImage } from "./plugin-images";
-import { seedFeed, seedUsers } from "./seed";
-import { blankRankings, type Category, type Daw, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type PriceFilter, type PriceType, type User, type Vote } from "./types";
+import { rankingVoteId, localDay, superCastId, superFireId } from "./social";
+import { blankRankings, CATEGORIES, type Category, type Daw, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type PriceFilter, type PriceType, type User, type Vote } from "./types";
+import type { SongDay } from "./song-day";
 import {
   isAccountId,
   removeFriendship,
@@ -29,12 +27,7 @@ import {
   fetchParty,
 } from "./remote";
 
-function withStorageImages(plugins: Plugin[]): Plugin[] {
-  return plugins.map((plugin) => ({
-    ...plugin,
-    image: resolvePluginImage(plugin.id, plugin.image),
-  }));
-}
+let refreshTicket = 0;
 
 export interface NewPluginInput {
   name: string;
@@ -49,6 +42,7 @@ interface PartyState {
   plugins: Plugin[];
   feed: FeedItem[];
   currentUserId: string;
+  profilesLoaded: boolean;
   activeCategory: Category;
   priceFilter: PriceFilter;
   switchUser: (id: string) => void;
@@ -61,23 +55,28 @@ interface PartyState {
     pluginId: string,
     insertionIndex: number,
     comparisons: { opponentId: string; won: boolean }[],
-  ) => void;
-  addFriend: (email: string) => { ok: true } | { ok: false; error: string };
+  ) => Promise<string | null>;
+  placeOnBoard: (pluginIds: string[]) => { placed: string[]; pending: string[]; saved: Promise<string | null> };
+  addFriend: (id: string) => { ok: true } | { ok: false; error: string };
   removeFriend: (friendId: string) => void;
   toggleFollowPlugin: (pluginId: string) => void;
   pluginNotes: PluginNote[];
   pluginGuides: PluginGuide[];
   pluginClips: PluginClipPost[];
-  addPluginNote: (pluginId: string, body: string) => void;
-  addPluginGuide: (pluginId: string, title: string, body: string) => void;
+  songDays: SongDay[];
+  addPluginNote: (pluginId: string, body: string) => Promise<string | null>;
+  addPluginGuide: (pluginId: string, title: string, body: string) => Promise<string | null>;
   addPluginClip: (post: PluginClipPost) => void;
-  recordStreak: () => void;
+  recordStreak: (userId?: string) => void;
   votes: Vote[];
   toggleVote: (postId: string, kind: PostKind, authorId: string) => void;
+  superFire: (postId: string, authorId: string) => void;
   gasOwnPost: (postId: string, kind: PostKind) => void;
+  awardJobGas: (userId: string, postId: string) => void;
   setBehindTheScenes: (value: boolean) => void;
   updateProfile: (patch: { bio: string; link: string; avatarUrl?: string }) => Promise<string | null>;
   setDisplayName: (name: string) => Promise<string | null>;
+  syncMine: () => Promise<void>;
   chains: PluginChain[];
   saveChains: (chains: PluginChain[]) => Promise<string | null>;
 }
@@ -104,13 +103,32 @@ function selfVote(votes: Vote[] | undefined, postId: string, kind: PostKind, use
   return [...list, { postId, kind, authorId: userId, voterId: userId, createdAt }];
 }
 
+function partyView(
+  snap: NonNullable<Awaited<ReturnType<typeof fetchParty>>>,
+  signedInId: string | null,
+) {
+  return {
+    plugins: snap.plugins,
+    users: snap.users,
+    feed: snap.feed,
+    pluginNotes: snap.notes,
+    pluginGuides: snap.guides,
+    pluginClips: snap.clips,
+    songDays: snap.songDays,
+    votes: snap.votes,
+    chains: snap.chains,
+    currentUserId: signedInId && snap.users.some((person) => person.id === signedInId) ? signedInId : "",
+  };
+}
+
 export const useParty = create<PartyState>()(
   persist(
     (set, get) => ({
-      users: seedUsers,
-      plugins: withStorageImages(CATALOG),
-      feed: seedFeed,
-      currentUserId: "ankit",
+      users: [],
+      plugins: [],
+      feed: [],
+      currentUserId: "",
+      profilesLoaded: false,
       activeCategory: "utility",
       priceFilter: "all",
       switchUser: (id) => {
@@ -118,7 +136,7 @@ export const useParty = create<PartyState>()(
       },
       adoptAccount: (profile) => {
         const id = partyUserId(profile.id);
-        if (!id || id === "ankit" || id === "alexis") return;
+        if (!id) return;
         const name = profile.name.trim() || "You";
         const email = profile.email.trim();
         const current = get();
@@ -146,79 +164,25 @@ export const useParty = create<PartyState>()(
         });
       },
       refreshFromServer: async (profile) => {
-        const dev = typeof localStorage === "undefined" ? null : localStorage.getItem("plugin-party-dev-user");
-        if (profile && isAccountId(profile.id)) {
-          await upsertProfile(profile);
-          if (profile.solanaAddress) await saveSolanaAddress(profile.id, profile.solanaAddress);
-          await ensureCatalog(profile.id);
-        }
-        const snap = await fetchParty();
-        const pluginsFrom = (rows: Plugin[]) => {
-          const plugins = new Map(rows.map((plugin) => [plugin.id, plugin]));
-          for (const plugin of CATALOG) if (!plugins.has(plugin.id)) plugins.set(plugin.id, plugin);
-          return withStorageImages([...plugins.values()]);
-        };
-        if (dev === "ankit" || dev === "alexis") {
-          const extras = seedUsers.filter((person) => !snap?.users.some((user) => user.id === person.id));
-          set({
-            plugins: pluginsFrom(snap?.plugins ?? []),
-            users: [...(snap?.users ?? []), ...extras],
-            currentUserId: dev,
-            feed: snap?.feed ?? [],
-            pluginNotes: snap?.notes ?? [],
-            pluginGuides: snap?.guides ?? [],
-            pluginClips: snap?.clips ?? [],
-            votes: snap?.votes ?? [],
-            chains: snap?.chains ?? [],
-          });
-          return;
-        }
-        if (!snap) return;
+        const ticket = ++refreshTicket;
         const signedInId = profile && isAccountId(profile.id) ? profile.id : null;
-        const signedInName = profile?.name.trim() && profile.name.trim() !== "You" ? profile.name.trim() : "";
-        let users = snap.users;
-        if (signedInId && !users.some((person) => person.id === signedInId)) {
-          const local = get().users.find((person) => person.id === signedInId);
-          users = [
-            ...users,
-            local ?? {
-              id: signedInId,
-              name: signedInName || "You",
-              email: profile?.email ?? "",
-              rankings: blankRankings(),
-              streak: { current: 0, longest: 0, lastDate: null },
-              friends: [],
-              followedPlugins: [],
-            },
-          ];
-        }
-        if (signedInId && signedInName) {
-          users = users.map((person) =>
-            person.id === signedInId && (!person.name || person.name === "You") ? { ...person, name: signedInName } : person,
-          );
-        }
-        if (signedInId && profile?.solanaAddress) {
-          const address = profile.solanaAddress;
-          users = users.map((person) =>
-            person.id === signedInId ? { ...person, solanaAddress: person.solanaAddress || address } : person,
-          );
-        }
-        const plugins = new Map(snap.plugins.map((plugin) => [plugin.id, plugin]));
-        for (const plugin of CATALOG) {
-          if (!plugins.has(plugin.id)) plugins.set(plugin.id, plugin);
-        }
-        const preferred = signedInId ?? get().currentUserId;
-        set({
-          plugins: withStorageImages([...plugins.values()]),
-          users,
-          feed: snap.feed,
-          pluginNotes: snap.notes,
-          pluginGuides: snap.guides,
-          pluginClips: snap.clips,
-          votes: snap.votes,
-          chains: snap.chains,
-          currentUserId: users.some((person) => person.id === preferred) ? preferred : get().currentUserId,
+        const first = await fetchParty();
+        if (!first || ticket !== refreshTicket) return;
+        set({ ...partyView(first, signedInId), profilesLoaded: true });
+        if (!signedInId || ticket !== refreshTicket) return;
+        await upsertProfile({
+          id: signedInId,
+          name: profile?.name.trim() || "You",
+          email: profile?.email ?? "",
         });
+        if (ticket !== refreshTicket) return;
+        if (profile?.solanaAddress) await saveSolanaAddress(signedInId, profile.solanaAddress);
+        if (ticket !== refreshTicket) return;
+        await ensureCatalog(signedInId);
+        if (ticket !== refreshTicket) return;
+        const snap = await fetchParty();
+        if (!snap || ticket !== refreshTicket) return;
+        set({ ...partyView(snap, signedInId), profilesLoaded: true });
       },
       setActiveCategory: (category) => set({ activeCategory: category }),
       setPriceFilter: (filter) => set({ priceFilter: filter }),
@@ -246,7 +210,7 @@ export const useParty = create<PartyState>()(
         const state = get();
         const plugin = state.plugins.find((item) => item.id === pluginId);
         const user = state.users.find((item) => item.id === state.currentUserId);
-        if (!plugin || !user) return;
+        if (!plugin || !user) return Promise.resolve("Couldn't save that ranking.");
         const now = Date.now();
         const previous = user.rankings[plugin.category].find((entry) => entry.pluginId === pluginId);
         const others = user.rankings[plugin.category].filter((entry) => entry.pluginId !== pluginId);
@@ -285,8 +249,11 @@ export const useParty = create<PartyState>()(
                 },
               ],
         }));
-        if (isAccountId(user.id)) {
-          void saveCategory(user.id, plugin.category, nextList);
+        if (!isAccountId(user.id)) return Promise.resolve(null);
+        return (async () => {
+          const profileError = await upsertProfile({ id: user.id, name: user.name || "You", email: user.email || "" });
+          if (profileError) return profileError;
+          const saved = await saveCategory(user.id, plugin.category, nextList);
           if (!previous) {
             void saveStreak(user.id, nextStreak);
             void saveGas({
@@ -297,14 +264,47 @@ export const useParty = create<PartyState>()(
               createdAt: now,
             });
           }
-        }
+          return saved;
+        })();
       },
-      addFriend: (query) => {
+      placeOnBoard: (pluginIds) => {
         const state = get();
-        const needle = query.trim().toLowerCase();
-        const target = state.users.find(
-          (user) => user.id === query || user.email.toLowerCase() === needle || user.name.toLowerCase() === needle,
-        );
+        const user = state.users.find((item) => item.id === state.currentUserId);
+        if (!user) return { placed: [], pending: pluginIds, saved: Promise.resolve("Sign in again.") };
+        const placed: string[] = [];
+        const pending: string[] = [];
+        const seen = new Set<string>();
+        const writes: Promise<string | null>[] = [];
+        for (const pluginId of pluginIds) {
+          const plugin = state.plugins.find((item) => item.id === pluginId);
+          if (!plugin || seen.has(plugin.category)) {
+            if (plugin && !pending.includes(pluginId)) pending.push(pluginId);
+            continue;
+          }
+          seen.add(plugin.category);
+          const list = user.rankings[plugin.category] ?? [];
+          const already = list.some((entry) => entry.pluginId === pluginId);
+          if (already) {
+            placed.push(pluginId);
+            writes.push(saveCategory(user.id, plugin.category, list));
+            continue;
+          }
+          if (list.length > 0) {
+            pending.push(pluginId);
+            continue;
+          }
+          writes.push(get().commitRanking(pluginId, 0, []));
+          placed.push(pluginId);
+        }
+        return {
+          placed,
+          pending,
+          saved: Promise.all(writes).then((results) => results.find((item) => item) ?? null),
+        };
+      },
+      addFriend: (id: string) => {
+        const state = get();
+        const target = state.users.find((user) => user.id === id);
         if (!target) return { ok: false, error: "No Plugin Party account matches that." };
         if (target.id === state.currentUserId) return { ok: false, error: "That's you." };
         const me = state.users.find((user) => user.id === state.currentUserId);
@@ -351,9 +351,10 @@ export const useParty = create<PartyState>()(
       pluginNotes: [],
       pluginGuides: [],
       pluginClips: [],
+      songDays: [],
       addPluginNote: (pluginId, body) => {
         const text = body.trim();
-        if (!text) return;
+        if (!text) return Promise.resolve("Write a note.");
         const note: PluginNote = {
           id: crypto.randomUUID(),
           pluginId,
@@ -367,14 +368,23 @@ export const useParty = create<PartyState>()(
           votes: selfVote(current.votes, note.id, "note", note.userId, note.createdAt),
         }));
         const saved = get().users.find((user) => user.id === note.userId);
-        void saveNote(note);
-        if (saved) void saveStreak(note.userId, saved.streak);
-        void saveGas({ postId: note.id, kind: "note", authorId: note.userId, voterId: note.userId, createdAt: note.createdAt });
+        return saveNote(note, { name: saved?.name || "You", email: saved?.email || "" }).then((error) => {
+          if (!error) {
+            if (saved) void saveStreak(note.userId, saved.streak);
+            void saveGas({ postId: note.id, kind: "note", authorId: note.userId, voterId: note.userId, createdAt: note.createdAt });
+            return null;
+          }
+          set((current) => ({
+            pluginNotes: (current.pluginNotes ?? []).filter((item) => item.id !== note.id),
+          }));
+          return error;
+        });
       },
       addPluginGuide: (pluginId, title, body) => {
         const text = body.trim();
         const heading = title.trim();
-        if (!text || !heading) return;
+        const words = text ? text.split(/\s+/).length : 0;
+        if (!heading || words < 200) return Promise.resolve("Guides need more room than a note. Write at least 200 words.");
         const guide: PluginGuide = {
           id: crypto.randomUUID(),
           pluginId,
@@ -389,9 +399,17 @@ export const useParty = create<PartyState>()(
           votes: selfVote(current.votes, guide.id, "guide", guide.userId, guide.createdAt),
         }));
         const saved = get().users.find((user) => user.id === guide.userId);
-        void saveGuide(guide);
-        if (saved) void saveStreak(guide.userId, saved.streak);
-        void saveGas({ postId: guide.id, kind: "guide", authorId: guide.userId, voterId: guide.userId, createdAt: guide.createdAt });
+        return saveGuide(guide, { name: saved?.name || "You", email: saved?.email || "" }).then((error) => {
+          if (!error) {
+            if (saved) void saveStreak(guide.userId, saved.streak);
+            void saveGas({ postId: guide.id, kind: "guide", authorId: guide.userId, voterId: guide.userId, createdAt: guide.createdAt });
+            return null;
+          }
+          set((current) => ({
+            pluginGuides: (current.pluginGuides ?? []).filter((item) => item.id !== guide.id),
+          }));
+          return error;
+        });
       },
       addPluginClip: (post) => {
         const known = get().users.some((user) => user.id === post.userId);
@@ -406,8 +424,9 @@ export const useParty = create<PartyState>()(
         if (saved) void saveStreak(userId, saved.streak);
         void saveGas({ postId: post.id, kind: "clip", authorId: userId, voterId: userId, createdAt: post.createdAt });
       },
-      recordStreak: () => {
-        const meId = get().currentUserId;
+      recordStreak: (userId) => {
+        const meId = userId || get().currentUserId;
+        if (!meId || meId === "guest") return;
         const now = Date.now();
         set((current) => ({ users: bumpStreak(current.users, meId, now) }));
         const saved = get().users.find((user) => user.id === meId);
@@ -429,6 +448,23 @@ export const useParty = create<PartyState>()(
         if (existing) void removeGas(kind, postId, voterId);
         else void saveGas({ postId, kind, authorId: author, voterId, createdAt: Date.now() });
       },
+      superFire: (postId, authorId) => {
+        const voterId = get().currentUserId;
+        const author = partyUserId(authorId);
+        if (!postId || voterId === author) return;
+        const today = localDay(Date.now());
+        const votes = get().votes ?? [];
+        const usedToday = votes.some(
+          (vote) => vote.voterId === voterId && vote.postId.startsWith("super:") && localDay(vote.createdAt) === today,
+        );
+        if (usedToday) return;
+        const createdAt = Date.now();
+        const received: Vote = { postId: superFireId(postId), kind: "note", authorId: author, voterId, createdAt };
+        const cast: Vote = { postId: superCastId(postId), kind: "note", authorId: voterId, voterId, createdAt };
+        set((current) => ({ votes: [...(current.votes ?? []), received, cast] }));
+        void saveGas(received);
+        void saveGas(cast);
+      },
       gasOwnPost: (postId, kind) => {
         const userId = get().currentUserId;
         if (!postId) return;
@@ -437,6 +473,14 @@ export const useParty = create<PartyState>()(
           votes: selfVote(current.votes, postId, kind, userId, createdAt),
         }));
         void saveGas({ postId, kind, authorId: userId, voterId: userId, createdAt });
+      },
+      awardJobGas: (userId, postId) => {
+        if (!userId || userId === "guest" || !postId) return;
+        if ((get().votes ?? []).some((vote) => vote.postId === postId && vote.authorId === userId)) return;
+        const createdAt = Date.now();
+        const vote: Vote = { postId, kind: "note", authorId: userId, voterId: userId, createdAt };
+        set((current) => ({ votes: [...(current.votes ?? []), vote] }));
+        void saveGas(vote);
       },
       setBehindTheScenes: (value) => {
         const meId = get().currentUserId;
@@ -467,6 +511,14 @@ export const useParty = create<PartyState>()(
         }));
         return null;
       },
+      syncMine: async () => {
+        const id = get().currentUserId;
+        if (!isAccountId(id)) return;
+        const me = get().users.find((user) => user.id === id);
+        if (!me) return;
+        await upsertProfile({ id, name: me.name || "You", email: me.email || "" });
+        await ensureCatalog(id);
+      },
       chains: [],
       saveChains: async (chains) => {
         const meId = get().currentUserId;
@@ -486,7 +538,7 @@ export const useParty = create<PartyState>()(
       },
     }),
     {
-      name: "plugin-party-v10",
+      name: "plugin-party-v13",
       partialize: (state) => ({
         activeCategory: state.activeCategory,
         priceFilter: state.priceFilter,
@@ -505,5 +557,5 @@ const guestUser: User = {
 };
 
 export function currentUser(state: PartyState): User {
-  return state.users.find((user) => user.id === state.currentUserId) ?? state.users[0] ?? guestUser;
+  return state.users.find((user) => user.id === state.currentUserId) ?? guestUser;
 }

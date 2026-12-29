@@ -36,7 +36,7 @@ function LeaderboardPage() {
   return (
     <Shell>
       <div className="mx-auto max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Top 20</p>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Top 10</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">Top contributors</h1>
         <p className="mt-2 text-sm text-muted">See who's being the most helpful to their communities</p>
 
@@ -56,24 +56,28 @@ function LeaderboardPage() {
         <ol className="mt-6 flex flex-col gap-2">
           {rows.map((row, index) => {
             const mine = Boolean(account) && row.user.id === currentUserId;
+            const base = row.user.name?.trim() || "Someone";
+            const shared =
+              users.filter((person) => (person.name?.trim() || "").toLowerCase() === base.toLowerCase()).length > 1;
+            const name = shared ? `${base} · ${row.user.id.slice(0, 4)}` : base;
             return (
               <li key={row.user.id}>
                 <Link
                   to="/profile/$userId"
                   params={{ userId: row.user.id }}
                   className={cn(
-                    "flex items-center gap-3 border-2 px-4 py-3 hover:border-indigo",
+                    "flex min-w-0 items-center gap-3 border-2 px-3 py-3 hover:border-indigo sm:px-4",
                     mine ? "border-violet bg-surface" : "border-line bg-surface",
                   )}
                 >
                   <span className="w-8 font-display text-lg font-bold tabular-nums text-tan">{index + 1}</span>
                   <Avatar name={row.user.name} src={row.user.avatarUrl} seed={row.user.id} />
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold">
-                      {row.user.name}
+                    <p className="truncate font-semibold">
+                      {name}
                       {mine ? <span className="ml-2 text-xs font-bold text-violet">You</span> : null}
                     </p>
-                    <p className="text-sm text-muted">{row.user.email}</p>
+                    <p className="truncate text-sm text-muted">{row.user.email}</p>
                   </div>
                   <p className="flex w-12 flex-col items-center">
                     <span className="text-lg leading-none" aria-hidden="true">🔥</span>

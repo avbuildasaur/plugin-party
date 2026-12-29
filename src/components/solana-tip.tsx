@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { rememberReturn } from "@/lib/return-to";
 import { lamportsFromSol, sendSolanaTip, shortenSolanaAddress, solanaAddressFromAccount } from "@/lib/solana";
 import { GhostButton, PrimaryButton } from "@/components/ui";
 
@@ -15,22 +16,15 @@ export function SolanaTip({
   recipientName: string;
   recipientAddress: string;
 }) {
-  const { user: account, devUser, loading } = useSupabaseAuth();
-  const myAddress = !loading && account && !devUser ? solanaAddressFromAccount(account) : "";
+  const { user: account, loading } = useSupabaseAuth();
+  const myAddress = !loading && account ? solanaAddressFromAccount(account) : "";
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("0.05");
   const [status, setStatus] = useState("");
   const [signature, setSignature] = useState("");
   const [sending, setSending] = useState(false);
 
-  if (self) {
-    if (!myAddress) return null;
-    return (
-      <p className="mt-4 text-sm text-muted">
-        Solana tips arrive at <span className="font-semibold text-fg">{shortenSolanaAddress(myAddress)}</span>
-      </p>
-    );
-  }
+  if (self) return null;
 
   if (!recipientAddress) return null;
 
@@ -71,8 +65,8 @@ export function SolanaTip({
       </div>
       {open ? (
         <div className="mt-4">
-          {!account || devUser ? (
-            <Link to="/sign-in" className="inline-flex h-11 items-center border-2 border-lime bg-lime px-4 text-sm font-bold text-ink">
+          {!account ? (
+            <Link to="/sign-in" onClick={() => rememberReturn()} className="inline-flex h-11 items-center border-2 border-lime bg-lime px-4 text-sm font-bold text-ink">
               Sign in with Solana to tip
             </Link>
           ) : !myAddress ? (

@@ -4,6 +4,7 @@ import { maxComparisons, nextOpponent } from "@/lib/ranking";
 import { PluginArt, PluginBlurb } from "@/components/ui";
 import { useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { rememberReturn } from "@/lib/return-to";
 import { CATEGORY_LABEL, type Plugin } from "@/lib/types";
 import type { RankEntry } from "@/lib/types";
 
@@ -23,14 +24,17 @@ function RankPage() {
   if (loading) {
     return <main className="grid min-h-dvh place-items-center bg-bg text-sm text-muted">Loading…</main>;
   }
-  if (!account) return <Navigate to="/sign-in" replace />;
+  if (!account) {
+    rememberReturn();
+    return <Navigate to="/sign-in" replace />;
+  }
 
   if (!plugin || !user) {
     return (
       <main className="grid min-h-dvh place-items-center bg-bg px-6 text-center">
         <div>
           <p className="font-display text-3xl font-bold">Plugin missing</p>
-          <Link to="/" className="mt-4 inline-block text-sm font-semibold text-lime">
+          <Link to="/plugins" className="mt-4 inline-block text-sm font-semibold text-lime">
             Back to the board
           </Link>
         </div>
@@ -59,18 +63,26 @@ function Duel({ pluginId }: { pluginId: string }) {
   const [step, setStep] = useState(0);
   const [log, setLog] = useState<{ opponentId: string; won: boolean }[]>([]);
   const [locked, setLocked] = useState(false);
+  const [rankError, setRankError] = useState("");
   const finishing = useRef(false);
   const total = maxComparisons(others.length);
   const mid = nextOpponent(low, high);
   const opponent = mid == null ? null : others[mid];
   const opponentPlugin = opponent ? plugins.find((item) => item.id === opponent.pluginId) : null;
 
-  function finish(index: number, comparisons: { opponentId: string; won: boolean }[]) {
+  async function finish(index: number, comparisons: { opponentId: string; won: boolean }[]) {
     if (finishing.current) return;
     finishing.current = true;
     setLocked(true);
-    commitRanking(plugin.id, index, comparisons);
-    void navigate({ to: "/" });
+    setRankError("");
+    const message = await commitRanking(plugin.id, index, comparisons);
+    if (message) {
+      finishing.current = false;
+      setLocked(false);
+      setRankError(message);
+      return;
+    }
+    void navigate({ to: "/plugins" });
   }
 
   function choose(candidateWins: boolean) {
@@ -91,7 +103,7 @@ function Duel({ pluginId }: { pluginId: string }) {
   return (
     <main className="flex min-h-dvh flex-col bg-bg px-4 py-5 text-fg md:px-8">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
-        <Link to="/" className="text-sm font-medium text-muted hover:text-fg">
+        <Link to="/plugins" className="text-sm font-medium text-muted hover:text-fg">
           Cancel
         </Link>
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">
@@ -130,7 +142,7 @@ function Duel({ pluginId }: { pluginId: string }) {
             <h1 className="font-display text-3xl font-bold md:text-5xl">Which hits harder?</h1>
             <p className="mt-2 text-sm text-muted">Tap the one you'd reach for first.</p>
           </div>
-          <div className="grid flex-1 gap-3 md:grid-cols-2 md:gap-4">
+          <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
             <DuelCard plugin={plugin} kicker="New" onClick={() => choose(true)} />
             <div className="grid place-items-center md:hidden">
               <span className="font-edge text-sm font-bold italic tracking-[0.2em] text-violet">VS</span>
@@ -139,6 +151,7 @@ function Duel({ pluginId }: { pluginId: string }) {
           </div>
         </section>
       )}
+      {rankError ? <p className="mx-auto mt-4 max-w-xl text-center text-sm text-tan">{rankError}</p> : null}
     </main>
   );
 }
@@ -157,12 +170,12 @@ function DuelCard({
       type="button"
       onClick={onClick}
       aria-label={`Choose ${plugin.name}`}
-      className="flex min-h-44 flex-col items-start gap-3 border-2 border-line bg-surface p-4 text-left transition-[border-color] duration-150 hover:border-indigo press md:min-h-80"
+      className="flex min-h-44 w-full min-w-0 flex-col items-start gap-3 border-2 border-line bg-surface p-4 text-left transition-[border-color] duration-150 hover:border-indigo press md:min-h-80"
     >
       <span className="font-edge text-xs font-bold italic uppercase tracking-[0.14em] text-lime">{kicker}</span>
       <PluginArt plugin={plugin} className="aspect-video w-full" />
       <span>
-        <span className="block font-display text-3xl font-bold leading-tight md:text-4xl">{plugin.name}</span>
+        <span className="block break-words font-display text-3xl font-bold leading-tight md:text-4xl">{plugin.name}</span>
         <span className="mt-1 block text-sm text-muted">{plugin.maker}</span>
       </span>
       <PluginBlurb plugin={plugin} />

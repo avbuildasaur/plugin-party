@@ -4,45 +4,20 @@ import { supabase } from './supabase';
 import { resolveEthereumWallet, resolveSolanaWallet, withTimeout } from './wallet-providers';
 import { saveSolanaAddress } from './remote';
 import { isSolanaAddress } from './solana';
-
-const DEV_USERS = {
-  ankit: { id: 'dev-ankit', email: 'ankit@plugin.party', name: 'Ankit' },
-  alexis: { id: 'dev-alexis', email: 'alexis@plugin.party', name: 'Alexis' },
-} as const;
-
-type DevUserKey = keyof typeof DEV_USERS;
+import { resolveDiscordAuthorize } from './discord-authorize';
 
 export function useSupabaseAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [devUser, setDevUserState] = useState<DevUserKey | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
     const applySession = (nextSession: Session | null) => {
-      if (nextSession?.user) {
-        localStorage.removeItem("plugin-party-dev-user");
-        setDevUserState(null);
-        setSession(nextSession);
-        setUser(nextSession.user);
-        setLoading(false);
-        return;
-      }
-
-      const stored = localStorage.getItem("plugin-party-dev-user") as DevUserKey | null;
-      if (stored && DEV_USERS[stored]) {
-        setDevUserState(stored);
-        setSession(null);
-        setUser(null);
-        setLoading(false);
-        return;
-      }
-
-      setDevUserState(null);
-      setSession(null);
-      setUser(null);
+      localStorage.removeItem('plugin-party-dev-user');
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
       setLoading(false);
     };
 
@@ -60,24 +35,7 @@ export function useSupabaseAuth() {
     };
   }, []);
 
-  const effectiveUser = devUser
-    ? ({
-        id: DEV_USERS[devUser].id,
-        email: DEV_USERS[devUser].email,
-        user_metadata: { name: DEV_USERS[devUser].name },
-      } as unknown as User)
-    : user;
-
-  return { session, user: effectiveUser, loading, devUser };
-}
-
-export function setDevUser(key: DevUserKey | null) {
-  if (key) {
-    localStorage.setItem('plugin-party-dev-user', key);
-  } else {
-    localStorage.removeItem('plugin-party-dev-user');
-  }
-  window.location.reload();
+  return { session, user, loading };
 }
 
 export async function signInWithMagicLink(email: string) {
@@ -90,15 +48,62 @@ export async function signInWithMagicLink(email: string) {
   return { error };
 }
 
+function isPhone(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  if (/Android|iPhone|iPad|iPod/i.test(ua)) return true;
+  return navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua);
+}
+
+function openInstalledDiscord(discordUrl: string) {
+  const target = new URL(discordUrl);
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) {
+    const fallback = encodeURIComponent(discordUrl);
+    window.location.assign(
+      `intent://${target.host}${target.pathname}${target.search}#Intent;scheme=https;package=com.discord;S.browser_fallback_url=${fallback};end`,
+    );
+    return;
+  }
+  const appUrl = `discord://${target.host}${target.pathname}${target.search}`;
+  const started = Date.now();
+  const timer = window.setTimeout(() => {
+    if (document.visibilityState === 'visible' && Date.now() - started < 2500) {
+      window.location.assign(discordUrl);
+    }
+  }, 1400);
+  const cancel = () => window.clearTimeout(timer);
+  window.addEventListener('pagehide', cancel, { once: true });
+  window.addEventListener('blur', cancel, { once: true });
+  document.addEventListener('visibilitychange', cancel, { once: true });
+  window.location.assign(appUrl);
+}
+
 export async function signInWithDiscord() {
-  const { error } = await supabase.auth.signInWithOAuth({
+  const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'discord',
     options: {
       redirectTo: window.location.origin,
       scopes: 'identify email',
+      skipBrowserRedirect: true,
     },
   });
-  return { error };
+  if (error || !data.url) return { error: error ?? new Error("Discord sign-in didn't start.") };
+  if (!isPhone()) {
+    window.location.assign(data.url);
+    return { error: null };
+  }
+  try {
+    const resolved = await resolveDiscordAuthorize({ data: { url: data.url } });
+    if (resolved.url) {
+      openInstalledDiscord(resolved.url);
+      return { error: null };
+    }
+  } catch {
+    // The app handoff failed. The browser login below still works.
+  }
+  window.location.assign(data.url);
+  return { error: null };
 }
 
 const WEB3_STATEMENT = 'Sign in to Plugin Party. I accept the terms of service.';

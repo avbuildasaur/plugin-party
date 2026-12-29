@@ -5,10 +5,13 @@ import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { ThemedAudio } from "@/components/themed-audio";
 import { cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
 import { UpvoteButton } from "@/components/upvote";
+import { TipButton } from "@/components/tip-button";
 import { useParty } from "@/lib/store";
+import { isMockAccount } from "@/lib/mock-accounts";
 import type { Category } from "@/lib/types";
 import { clipDuration, listUtilityClips, saveUtilityClip, utilityClipUrl, type UtilityClip } from "@/lib/utility-clips";
 import { clipPublicUrl, isAccountId, uploadClipFile } from "@/lib/remote";
+import { rememberReturn } from "@/lib/return-to";
 
 type Sound = {
   id: string;
@@ -19,7 +22,7 @@ type Sound = {
 };
 
 const BUCKET = "sounds";
-const MAX_CLIP_SECONDS = 20;
+const MAX_CLIP_SECONDS = 30;
 
 export function PluginSounds({
   pluginId,
@@ -46,9 +49,7 @@ export function PluginSounds({
 function displayName(users: { id: string; name: string }[], id: string) {
   const known = users.find((person) => person.id === id);
   if (known) return known.name;
-  if (id === "dev-ankit") return "Ankit";
-  if (id === "dev-alexis") return "Alexis";
-  return id;
+  return "Someone";
 }
 
 function scrollToPost(id: string) {
@@ -117,13 +118,37 @@ function UtilityUse({
     scrollToPost(highlight);
   }, [highlight, notes.length, guides.length, clips.length]);
 
-  const postNote = () => {
-    addPluginNote(pluginId, note);
+  const postNote = async () => {
+    if (!user) return;
+    setError(null);
+    const known = catalogUsers.find((person) => person.id === user.id);
+    useParty.getState().adoptAccount({
+      id: user.id,
+      name: known?.name && known.name !== "New producer" ? known.name : "You",
+      email: user.email ?? "",
+    });
+    const message = await addPluginNote(pluginId, note);
+    if (message) {
+      setError(message);
+      return;
+    }
     setNote("");
   };
 
-  const postGuide = () => {
-    addPluginGuide(pluginId, guideTitle, guideBody);
+  const postGuide = async () => {
+    if (!user) return;
+    setError(null);
+    const known = catalogUsers.find((person) => person.id === user.id);
+    useParty.getState().adoptAccount({
+      id: user.id,
+      name: known?.name && known.name !== "New producer" ? known.name : "You",
+      email: user.email ?? "",
+    });
+    const message = await addPluginGuide(pluginId, guideTitle, guideBody);
+    if (message) {
+      setError(message);
+      return;
+    }
     setGuideTitle("");
     setGuideBody("");
   };
@@ -179,7 +204,9 @@ function UtilityUse({
       <section className="border-2 border-line bg-surface p-5">
         <h2 className="font-display text-2xl font-bold">Notes</h2>
         <p className="mt-2 text-sm text-muted">
-          A short take on {pluginName}: what you like, what you don't, and how it feels in a session.
+          A short take on {pluginName}: what you like, what you don't, and how it feels in a session. The orange flame
+          is gas up. The teal flame is a super fire, once a day, for the best thing you saw. They get 10 gas.
+          You get 2.
         </p>
         {user ? (
           <form
@@ -193,8 +220,7 @@ function UtilityUse({
               id="plugin-note"
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Liked the correlation meter. Didn't love the default scale. I leave it open on the master."
-              className="min-h-28 w-full border-2 border-line bg-bg px-3 py-2 text-sm leading-relaxed text-fg placeholder:text-muted"
+              className="min-h-28 w-full border-2 border-line bg-bg px-3 py-2 text-sm leading-relaxed text-fg"
             />
             <PrimaryButton type="submit" disabled={!note.trim()} className="self-start">
               Post note
@@ -202,7 +228,7 @@ function UtilityUse({
           </form>
         ) : (
           <p className="mt-4 text-sm text-muted">
-            <Link to="/sign-in" className="font-semibold text-lime underline decoration-2 underline-offset-4">
+            <Link to="/sign-in" onClick={() => rememberReturn()} className="font-semibold text-lime underline decoration-2 underline-offset-4">
               Sign in
             </Link>{" "}
             to post a note.
@@ -211,12 +237,17 @@ function UtilityUse({
         <div className="mt-5 flex flex-col gap-3">
           {notes.length === 0 ? <p className="text-sm text-muted">No notes yet.</p> : null}
           {notes.map((item) => (
-            <article id={`post-note-${item.id}`} key={item.id} className={cn(postBox(highlight === `post-note-${item.id}`), "px-4 py-3")}>
+            <article id={`post-note-${item.id}`} key={item.id} className={cn(postBox(highlight === `post-note-${item.id}`), "relative px-4 py-3 pb-14")}>
               <div className="flex items-start justify-between gap-3">
                 <p className="text-sm leading-relaxed text-fg">{item.body}</p>
-                <UpvoteButton postId={item.id} kind="note" authorId={item.userId} />
+                <div className="shrink-0">
+                  <UpvoteButton postId={item.id} kind="note" authorId={item.userId} />
+                </div>
               </div>
               <p className="mt-2 text-xs text-muted">{byline(item.userId)}</p>
+              <div className="absolute bottom-3 right-3">
+                <TipButton userId={item.userId} />
+              </div>
             </article>
           ))}
         </div>
@@ -240,23 +271,21 @@ function UtilityUse({
               id="guide-title"
               value={guideTitle}
               onChange={(event) => setGuideTitle(event.target.value)}
-              placeholder="How I read a mix with this"
             />
             <FieldLabel htmlFor="guide-body">Guide</FieldLabel>
             <textarea
               id="guide-body"
               value={guideBody}
               onChange={(event) => setGuideBody(event.target.value)}
-              placeholder="Start with the problem you were solving, then the moves you actually make, then what still annoys you."
-              className="min-h-72 w-full border-2 border-line bg-bg px-3 py-3 text-base leading-relaxed text-fg placeholder:text-muted"
+              className="min-h-72 w-full border-2 border-line bg-bg px-3 py-3 text-base leading-relaxed text-fg"
             />
             <PrimaryButton type="submit" disabled={!guideTitle.trim() || !guideBody.trim()} className="self-start">
-              Publish guide · 3 pts
+              Publish guide
             </PrimaryButton>
           </form>
         ) : (
           <p className="mt-4 text-sm text-muted">
-            <Link to="/sign-in" className="font-semibold text-lime underline decoration-2 underline-offset-4">
+            <Link to="/sign-in" onClick={() => rememberReturn()} className="font-semibold text-lime underline decoration-2 underline-offset-4">
               Sign in
             </Link>{" "}
             to publish a guide.
@@ -265,13 +294,18 @@ function UtilityUse({
         <div className="mt-5 flex flex-col gap-3">
           {guides.length === 0 ? <p className="text-sm text-muted">No guides yet.</p> : null}
           {guides.map((item) => (
-            <article id={`post-guide-${item.id}`} key={item.id} className={cn(postBox(highlight === `post-guide-${item.id}`), "px-4 py-4")}>
+            <article id={`post-guide-${item.id}`} key={item.id} className={cn(postBox(highlight === `post-guide-${item.id}`), "relative px-4 py-4 pb-14")}>
               <div className="flex items-start justify-between gap-3">
                 <h3 className="font-display text-2xl font-bold tracking-tight">{item.title}</h3>
-                <UpvoteButton postId={item.id} kind="guide" authorId={item.userId} />
+                <div className="shrink-0">
+                  <UpvoteButton postId={item.id} kind="guide" authorId={item.userId} />
+                </div>
               </div>
               <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-fg">{item.body}</p>
               <p className="mt-3 text-xs text-muted">{byline(item.userId)}</p>
+              <div className="absolute bottom-3 right-3">
+                <TipButton userId={item.userId} />
+              </div>
             </article>
           ))}
         </div>
@@ -304,7 +338,7 @@ function UtilityUse({
           </div>
         ) : (
           <p className="mt-4 text-sm text-muted">
-            <Link to="/sign-in" className="font-semibold text-lime underline decoration-2 underline-offset-4">
+            <Link to="/sign-in" onClick={() => rememberReturn()} className="font-semibold text-lime underline decoration-2 underline-offset-4">
               Sign in
             </Link>{" "}
             to add a clip.
@@ -319,13 +353,18 @@ function UtilityUse({
             const visible = [...remote, ...clips.filter((clip) => !remote.some((item) => item.id === clip.id))];
             if (visible.length === 0) return <p className="text-sm text-muted">No clips yet.</p>;
             return visible.map((clip) => (
-            <article id={`post-clip-${clip.id}`} key={clip.id} className={cn(postBox(highlight === `post-clip-${clip.id}`), "p-3")}>
+            <article id={`post-clip-${clip.id}`} key={clip.id} className={cn(postBox(highlight === `post-clip-${clip.id}`), "relative p-3 pb-14")}>
               <div className="flex items-start justify-between gap-3">
                 <p className="font-semibold">{clip.title}</p>
-                <UpvoteButton postId={clip.id} kind="clip" authorId={clip.userId} />
+                <div className="shrink-0">
+                  <UpvoteButton postId={clip.id} kind="clip" authorId={clip.userId} />
+                </div>
               </div>
               <p className="mb-2 text-xs text-muted">{byline(clip.userId)}</p>
               <video src={clip.url} controls className="aspect-video w-full bg-black" preload="metadata" />
+              <div className="absolute bottom-3 right-3">
+                <TipButton userId={clip.userId} />
+              </div>
             </article>
             ));
           })()}
@@ -358,7 +397,8 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
       const rows = (data ?? [])
         .map((row: { sounds: Sound | Sound[] | null }) => row.sounds)
         .flat()
-        .filter(Boolean) as Sound[];
+        .filter(Boolean)
+        .filter((sound) => !isMockAccount((sound as Sound).user_id)) as Sound[];
       setSounds(rows);
     }
     setLoading(false);
@@ -450,10 +490,12 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
         {loading && <p className="text-sm text-muted">Loading sounds…</p>}
         {!loading && sounds.length === 0 && <p className="text-sm text-muted">No sounds yet for this plugin.</p>}
         {sounds.map((sound) => (
-          <div id={`post-sound-${sound.id}`} key={sound.id} className={cn(postBox(highlight === `post-sound-${sound.id}`), "p-3")}>
+          <div id={`post-sound-${sound.id}`} key={sound.id} className={cn(postBox(highlight === `post-sound-${sound.id}`), "relative p-3 pb-14")}>
             <div className="flex items-start justify-between gap-3">
               <p className="font-medium">{sound.title || "Untitled"}</p>
-              <UpvoteButton postId={sound.id} kind="sound" authorId={sound.user_id} />
+              <div className="shrink-0">
+                <UpvoteButton postId={sound.id} kind="sound" authorId={sound.user_id} />
+              </div>
             </div>
             <p className="mb-2 text-xs text-muted">
               by{" "}
@@ -466,6 +508,9 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
               </Link>
             </p>
             <ThemedAudio src={publicUrl(sound.storage_path)} />
+            <div className="absolute bottom-3 right-3">
+              <TipButton userId={sound.user_id} />
+            </div>
           </div>
         ))}
       </div>

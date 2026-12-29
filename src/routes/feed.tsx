@@ -1,12 +1,19 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
+import { SongDayForm, SongDayPost } from "@/components/song-day";
+import { TipButton } from "@/components/tip-button";
 import { Avatar, cn } from "@/components/ui";
-import { formatStamp, friendFeed, leaderboard } from "@/lib/social";
-import { currentUser, useParty } from "@/lib/store";
+import { formatStamp } from "@/lib/social";
+import { useParty } from "@/lib/store";
+import { formatBounty, useJobBoard, type BoardJob } from "@/lib/job-board";
+import { JobAsk, JobSound } from "@/components/job-board";
+import type { SongDay } from "@/lib/song-day";
 import { supabase } from "@/lib/supabase";
+import { isMockAccount } from "@/lib/mock-accounts";
+import { isRealProfile } from "@/lib/remote";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
-import { CATEGORIES, CATEGORY_LABEL } from "@/lib/types";
+import { CATEGORY_LABEL } from "@/lib/types";
 
 export const Route = createFileRoute("/feed")({
   component: FeedPage,
@@ -64,10 +71,24 @@ type Activity =
       userId: string;
       pluginId: string;
       title: string;
+    }
+  | {
+      kind: "job";
+      id: string;
+      timestamp: number;
+      userId: string;
+      job: BoardJob;
+    }
+  | {
+      kind: "song";
+      id: string;
+      timestamp: number;
+      userId: string;
+      song: SongDay;
     };
 
 function PostLink({ item, className, children }: { item: Activity; className?: string; children: ReactNode }) {
-  const box = cn("block border-2 border-line bg-surface px-4 py-3 hover:border-tan", className);
+  const box = cn("block w-full min-w-0 border-2 border-line bg-surface px-4 py-3 hover:border-tan", className);
   if (item.kind === "rank") {
     return (
       <Link to="/profile/$userId" params={{ userId: item.userId }} hash={`post-rank-${item.pluginId}`} className={box}>
@@ -84,6 +105,16 @@ function PostLink({ item, className, children }: { item: Activity; className?: s
       </Link>
     );
   }
+  if (item.kind === "job") {
+    return (
+      <Link to="/jobs" className={box}>
+        {children}
+      </Link>
+    );
+  }
+  if (item.kind === "song") {
+    return <div className={box}>{children}</div>;
+  }
   return (
     <Link to="/plugin/$pluginId" params={{ pluginId: item.pluginId }} hash={`post-${item.kind}-${item.id}`} className={box}>
       {children}
@@ -96,17 +127,20 @@ function partyId(id: string): string {
 }
 
 function FeedPage() {
-  const user = useParty(currentUser);
   const users = useParty((state) => state.users);
   const plugins = useParty((state) => state.plugins);
   const feed = useParty((state) => state.feed);
   const notes = useParty((state) => state.pluginNotes ?? []);
   const guides = useParty((state) => state.pluginGuides ?? []);
   const clips = useParty((state) => state.pluginClips ?? []);
-  const { user: account, loading, devUser } = useSupabaseAuth();
-  const votes = useParty((state) => state.votes ?? []);
-  const rankingItems = friendFeed(feed, user);
+  const songDays = useParty((state) => state.songDays ?? []);
+  const jobs = useJobBoard((state) => state.jobs);
+  const { loading } = useSupabaseAuth();
   const [sounds, setSounds] = useState<SoundRow[]>([]);
+
+  useEffect(() => {
+    void Promise.resolve(useJobBoard.persist.rehydrate()).then(() => useJobBoard.getState().syncBoard());
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,162 +150,197 @@ function FeedPage() {
       .order("created_at", { ascending: false })
       .limit(40)
       .then(({ data }) => {
-        if (!cancelled) setSounds((data as SoundRow[]) ?? []);
+        if (!cancelled) setSounds(((data as SoundRow[]) ?? []).filter((row) => !isMockAccount(row.user_id)));
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const friendIds = new Set(user.friends);
-  const followed = new Set(user.followedPlugins ?? []);
-  const publicFeed = !account || Boolean(devUser);
-  const topIds = publicFeed
-    ? new Set(
-        leaderboard(
-          users,
-          votes,
-          [
-            ...notes.map((post) => ({ ...post, kind: "note" as const })),
-            ...guides.map((post) => ({ ...post, kind: "guide" as const })),
-            ...clips.map((post) => ({ ...post, kind: "clip" as const })),
-          ],
-          { period: "all", now: Date.now() },
-        )
-          .filter((row) => row.count > 0)
-          .map((row) => row.user.id),
-      )
-    : null;
-
-  const visible = (userId: string, pluginId: string) =>
-    topIds ? topIds.has(userId) : friendIds.has(userId) || followed.has(pluginId);
-
-  const guestRanks: Activity[] = topIds
-    ? users.flatMap((person) =>
-        topIds.has(person.id)
-          ? CATEGORIES.flatMap((category) =>
-              person.rankings[category].map(
-                (entry, index): Activity => ({
-                  kind: "rank",
-                  id: `feed-${person.id}-${entry.pluginId}`,
-                  timestamp: entry.rankedAt,
-                  userId: person.id,
-                  pluginId: entry.pluginId,
-                  category,
-                  rank: index + 1,
-                }),
-              ),
-            )
-          : [],
-      )
-    : [];
-
   const activities: Activity[] = [
-    ...(topIds
-      ? guestRanks
-      : rankingItems.map(
-          (item): Activity => ({
-            kind: "rank",
-            id: item.id,
-            timestamp: item.timestamp,
-            userId: item.userId,
-            pluginId: item.pluginId,
-            category: item.category,
-            rank: item.rank,
-          }),
-        )),
-    ...notes.flatMap((item): Activity[] =>
-      visible(item.userId, item.pluginId)
-        ? [{ kind: "note", id: item.id, timestamp: item.createdAt, userId: item.userId, pluginId: item.pluginId, body: item.body }]
-        : [],
+    ...feed.map(
+      (item): Activity => ({
+        kind: "rank",
+        id: item.id,
+        timestamp: item.timestamp,
+        userId: item.userId,
+        pluginId: item.pluginId,
+        category: item.category,
+        rank: item.rank,
+      }),
     ),
-    ...guides.flatMap((item): Activity[] =>
-      visible(item.userId, item.pluginId)
-        ? [
-            {
-              kind: "guide",
-              id: item.id,
-              timestamp: item.createdAt,
-              userId: item.userId,
-              pluginId: item.pluginId,
-              title: item.title,
-              body: item.body,
-            },
-          ]
-        : [],
+    ...notes.map(
+      (item): Activity => ({
+        kind: "note",
+        id: item.id,
+        timestamp: item.createdAt,
+        userId: item.userId,
+        pluginId: item.pluginId,
+        body: item.body,
+      }),
     ),
-    ...clips.flatMap((item): Activity[] =>
-      visible(item.userId, item.pluginId)
-        ? [{ kind: "clip", id: item.id, timestamp: item.createdAt, userId: item.userId, pluginId: item.pluginId, title: item.title }]
-        : [],
+    ...guides.map(
+      (item): Activity => ({
+        kind: "guide",
+        id: item.id,
+        timestamp: item.createdAt,
+        userId: item.userId,
+        pluginId: item.pluginId,
+        title: item.title,
+        body: item.body,
+      }),
     ),
-    ...sounds.flatMap((sound): Activity[] => {
+    ...clips.map(
+      (item): Activity => ({
+        kind: "clip",
+        id: item.id,
+        timestamp: item.createdAt,
+        userId: item.userId,
+        pluginId: item.pluginId,
+        title: item.title,
+      }),
+    ),
+    ...sounds.map((sound): Activity => {
       const actorId = partyId(sound.user_id);
       const pluginIds = (sound.sound_plugins ?? []).map((row) => row.plugin_id);
-      const isFriend = friendIds.has(actorId);
-      const followedHit = pluginIds.some((id) => followed.has(id));
-      const fromTop = Boolean(topIds?.has(actorId));
-      if (!fromTop && !isFriend && !followedHit) return [];
-      const reason = fromTop ? "contributor" : isFriend ? "friend" : "follow";
-      return [
-        {
-          kind: "sound",
-          id: `sound-${sound.id}-${reason}`,
-          soundId: sound.id,
-          timestamp: new Date(sound.created_at).getTime(),
-          userId: actorId,
-          title: sound.title || "Untitled",
-          pluginIds,
-          reason,
-        },
-      ];
+      return {
+        kind: "sound",
+        id: `sound-${sound.id}`,
+        soundId: sound.id,
+        timestamp: new Date(sound.created_at).getTime(),
+        userId: actorId,
+        title: sound.title || "Untitled",
+        pluginIds,
+        reason: "contributor",
+      };
     }),
+    ...jobs.map(
+      (job): Activity => ({
+        kind: "job",
+        id: `job-${job.id}`,
+        timestamp: job.createdAt,
+        userId: job.posterId,
+        job,
+      }),
+    ),
+    ...songDays.map(
+      (song): Activity => ({
+        kind: "song",
+        id: `song-${song.id}`,
+        timestamp: song.createdAt,
+        userId: song.userId,
+        song,
+      }),
+    ),
   ].sort((a, b) => b.timestamp - a.timestamp);
-  const shown = topIds ? activities.slice(0, 40) : activities;
+  const shown = activities.slice(0, 40);
 
   if (loading) return null;
 
   return (
     <Shell>
       <div className="mx-auto max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{publicFeed ? "Top contributors" : "Friends"}</p>
-        <h1 className="font-display text-4xl font-bold tracking-tight">Feed</h1>
-        <p className="mt-2 text-sm text-muted">
-          {publicFeed
-            ? "Latest rankings, notes, guides, clips, and sounds from the people at the top of the board."
-            : "Rankings, notes, guides, and clips from friends, plus sounds on plugins you follow."}
-        </p>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">A town hall</p>
+        <h1 className="break-words font-display text-3xl font-bold tracking-tight sm:text-4xl">Feed</h1>
+        <p className="mt-2 text-sm text-muted">Find bounties, plugins, songs, and more</p>
+        <SongDayForm />
 
         {shown.length === 0 ? (
-          <p className="mt-8 text-sm text-muted">
-            {publicFeed
-              ? "Nothing from the top contributors yet."
-              : "Nothing yet. Rank a plugin, follow one, or have a friend post a note, guide, or clip."}
-          </p>
+          <p className="mt-8 text-sm text-muted">Nothing posted yet.</p>
         ) : (
           <ol className="mt-6 flex flex-col gap-2">
             {shown.map((item) => {
               const actor = users.find((person) => person.id === item.userId);
-              const name = actor?.name ?? item.userId;
+              const base = actor?.name?.trim() || "Someone";
+              const shared = users.filter((person) => (person.name?.trim() || "").toLowerCase() === base.toLowerCase()).length > 1;
+              const name = shared ? `${base} · ${item.userId.slice(0, 4)}` : base;
               if (item.kind === "rank") {
                 const plugin = plugins.find((entry) => entry.id === item.pluginId);
                 const pluginName = plugin?.name ?? "a plugin";
                 const category = CATEGORY_LABEL[item.category as keyof typeof CATEGORY_LABEL] ?? item.category;
                 return (
-                  <li key={item.id}>
-                    <PostLink item={item}>
-                      <div className="flex items-start gap-3">
+                  <li key={item.id} className="relative">
+                    <div className="absolute bottom-3 right-3 z-20">
+                      <TipButton userId={item.userId} />
+                    </div>
+                    <div className="relative block w-full min-w-0 border-2 border-line bg-surface px-4 py-3 pb-14 hover:border-tan">
+                      <Link
+                        to="/profile/$userId"
+                        params={{ userId: item.userId }}
+                        hash={`post-rank-${item.pluginId}`}
+                        aria-label={`${name} ranked ${pluginName}`}
+                        className="absolute inset-0 z-0"
+                      />
+                      <div className="pointer-events-none relative z-10 flex items-start gap-3">
                         <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
                         <div className="min-w-0">
                           <p className="text-sm leading-6">
                             <span className="font-semibold">{name}</span> ranked{" "}
-                            <span className="font-semibold text-lime">{pluginName}</span>{" "}
+                            <Link
+                              to="/plugin/$pluginId"
+                              params={{ pluginId: item.pluginId }}
+                              className="pointer-events-auto font-semibold text-lime"
+                            >
+                              {pluginName}
+                            </Link>{" "}
                             <span className="font-semibold tabular-nums">#{item.rank}</span> in {category}.
                           </p>
                           <p className="text-xs text-muted">{formatStamp(item.timestamp)}</p>
                         </div>
                       </div>
-                    </PostLink>
+                    </div>
+                  </li>
+                );
+              }
+
+              if (item.kind === "song") {
+                return (
+                  <li key={item.id}>
+                    <SongDayPost song={item.song} name={name} avatar={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
+                  </li>
+                );
+              }
+
+              if (item.kind === "job") {
+                const who = item.job.posterName || "Someone";
+                const posterId = isRealProfile(item.job.posterId) ? item.job.posterId : "";
+                return (
+                  <li key={item.id} className="relative border-2 border-line bg-surface px-4 py-3 pb-14 hover:border-tan">
+                    <div className="absolute bottom-3 right-3 z-10">
+                      <TipButton userId={item.userId} />
+                    </div>
+                    <div className="flex items-start gap-3">
+                      {posterId ? (
+                        <Link to="/profile/$userId" params={{ userId: posterId }} className="shrink-0">
+                          <Avatar name={who} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
+                        </Link>
+                      ) : (
+                        <Avatar name={who} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-sm leading-6">
+                          {posterId ? (
+                            <Link to="/profile/$userId" params={{ userId: posterId }} className="font-semibold hover:text-lime">
+                              {who}
+                            </Link>
+                          ) : (
+                            <span className="font-semibold">{who}</span>
+                          )}{" "}
+                          posted a job.{" "}
+                          <Link to="/jobs" className="font-semibold tabular-nums text-lime">
+                            {formatBounty(item.job.bountySats)}
+                          </Link>
+                        </p>
+                        <Link to="/jobs" className="mt-3 block">
+                          <JobAsk job={item.job} />
+                          <p className="mt-2 text-xs text-muted">
+                            {formatStamp(item.timestamp)}
+                            {item.job.status === "filled" && item.job.assigneeName ? ` · filled by ${item.job.assigneeName}` : ""}
+                          </p>
+                        </Link>
+                        <JobSound job={item.job} />
+                      </div>
+                    </div>
                   </li>
                 );
               }
@@ -281,8 +350,11 @@ function FeedPage() {
                 const pluginName = plugin?.name ?? "a plugin";
                 const verb = item.kind === "note" ? "wrote a note on" : item.kind === "guide" ? "published a guide for" : "posted a clip of";
                 return (
-                  <li key={item.id}>
-                    <PostLink item={item}>
+                  <li key={item.id} className="relative">
+                    <div className="absolute bottom-3 right-3 z-10">
+                      <TipButton userId={item.userId} />
+                    </div>
+                    <PostLink item={item} className="pb-14">
                       <div className="flex items-start gap-3">
                         <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
                         <div className="min-w-0 flex-1">
@@ -313,8 +385,11 @@ function FeedPage() {
                   ? "A plugin you follow was tagged in a new sound"
                   : `${name} uploaded a sound`;
               return (
-                <li key={item.id}>
-                  <PostLink item={item} className="border-tan/60">
+                <li key={item.id} className="relative">
+                  <div className="absolute bottom-3 right-3 z-10">
+                    <TipButton userId={item.userId} />
+                  </div>
+                  <PostLink item={item} className="border-tan/60 pb-14">
                     <div className="flex items-start gap-3">
                       <Avatar name={name} src={actor?.avatarUrl} seed={actor?.id ?? item.userId} />
                       <div className="min-w-0">
@@ -329,9 +404,7 @@ function FeedPage() {
                           )}
                           .
                         </p>
-                        <p className="text-xs text-muted">
-                          {item.reason === "friend" ? "Friend upload" : item.reason === "follow" ? "Followed plugin" : "Top contributor"} · {formatStamp(item.timestamp)}
-                        </p>
+                        <p className="text-xs text-muted">{formatStamp(item.timestamp)}</p>
                       </div>
                     </div>
                   </PostLink>

@@ -12,10 +12,15 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as BrowseRouteImport } from './routes/browse'
+import { Route as EarlyRouteImport } from './routes/early'
 import { Route as FeedRouteImport } from './routes/feed'
 import { Route as FriendsRouteImport } from './routes/friends'
+import { Route as JobsRouteImport } from './routes/jobs'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
+import { Route as PluginsRouteImport } from './routes/plugins'
+import { Route as ReceiveTipsRouteImport } from './routes/receive-tips'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as StartRouteImport } from './routes/start'
 import { Route as StreaksRouteImport } from './routes/streaks'
 import { Route as PluginPluginIdRouteImport } from './routes/plugin.$pluginId'
 import { Route as ProfileUserIdRouteImport } from './routes/profile.$userId'
@@ -36,6 +41,11 @@ const BrowseRoute = BrowseRouteImport.update({
   path: '/browse',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EarlyRoute = EarlyRouteImport.update({
+  id: '/early',
+  path: '/early',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FeedRoute = FeedRouteImport.update({
   id: '/feed',
   path: '/feed',
@@ -46,14 +56,34 @@ const FriendsRoute = FriendsRouteImport.update({
   path: '/friends',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JobsRoute = JobsRouteImport.update({
+  id: '/jobs',
+  path: '/jobs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LeaderboardRoute = LeaderboardRouteImport.update({
   id: '/leaderboard',
   path: '/leaderboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PluginsRoute = PluginsRouteImport.update({
+  id: '/plugins',
+  path: '/plugins',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReceiveTipsRoute = ReceiveTipsRouteImport.update({
+  id: '/receive-tips',
+  path: '/receive-tips',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StartRoute = StartRouteImport.update({
+  id: '/start',
+  path: '/start',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StreaksRoute = StreaksRouteImport.update({
@@ -81,10 +111,15 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/browse': typeof BrowseRoute
+  '/early': typeof EarlyRoute
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
+  '/jobs': typeof JobsRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/plugins': typeof PluginsRoute
+  '/receive-tips': typeof ReceiveTipsRoute
   '/sign-in': typeof SignInRoute
+  '/start': typeof StartRoute
   '/streaks': typeof StreaksRoute
   '/plugin/$pluginId': typeof PluginPluginIdRoute
   '/profile/$userId': typeof ProfileUserIdRoute
@@ -94,10 +129,15 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/browse': typeof BrowseRoute
+  '/early': typeof EarlyRoute
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
+  '/jobs': typeof JobsRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/plugins': typeof PluginsRoute
+  '/receive-tips': typeof ReceiveTipsRoute
   '/sign-in': typeof SignInRoute
+  '/start': typeof StartRoute
   '/streaks': typeof StreaksRoute
   '/plugin/$pluginId': typeof PluginPluginIdRoute
   '/profile/$userId': typeof ProfileUserIdRoute
@@ -108,10 +148,15 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/browse': typeof BrowseRoute
+  '/early': typeof EarlyRoute
   '/feed': typeof FeedRoute
   '/friends': typeof FriendsRoute
+  '/jobs': typeof JobsRoute
   '/leaderboard': typeof LeaderboardRoute
+  '/plugins': typeof PluginsRoute
+  '/receive-tips': typeof ReceiveTipsRoute
   '/sign-in': typeof SignInRoute
+  '/start': typeof StartRoute
   '/streaks': typeof StreaksRoute
   '/plugin/$pluginId': typeof PluginPluginIdRoute
   '/profile/$userId': typeof ProfileUserIdRoute
@@ -123,10 +168,15 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/browse'
+    | '/early'
     | '/feed'
     | '/friends'
+    | '/jobs'
     | '/leaderboard'
+    | '/plugins'
+    | '/receive-tips'
     | '/sign-in'
+    | '/start'
     | '/streaks'
     | '/plugin/$pluginId'
     | '/profile/$userId'
@@ -136,10 +186,15 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/browse'
+    | '/early'
     | '/feed'
     | '/friends'
+    | '/jobs'
     | '/leaderboard'
+    | '/plugins'
+    | '/receive-tips'
     | '/sign-in'
+    | '/start'
     | '/streaks'
     | '/plugin/$pluginId'
     | '/profile/$userId'
@@ -149,10 +204,15 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/browse'
+    | '/early'
     | '/feed'
     | '/friends'
+    | '/jobs'
     | '/leaderboard'
+    | '/plugins'
+    | '/receive-tips'
     | '/sign-in'
+    | '/start'
     | '/streaks'
     | '/plugin/$pluginId'
     | '/profile/$userId'
@@ -163,10 +223,15 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   BrowseRoute: typeof BrowseRoute
+  EarlyRoute: typeof EarlyRoute
   FeedRoute: typeof FeedRoute
   FriendsRoute: typeof FriendsRoute
+  JobsRoute: typeof JobsRoute
   LeaderboardRoute: typeof LeaderboardRoute
+  PluginsRoute: typeof PluginsRoute
+  ReceiveTipsRoute: typeof ReceiveTipsRoute
   SignInRoute: typeof SignInRoute
+  StartRoute: typeof StartRoute
   StreaksRoute: typeof StreaksRoute
   PluginPluginIdRoute: typeof PluginPluginIdRoute
   ProfileUserIdRoute: typeof ProfileUserIdRoute
@@ -196,6 +261,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BrowseRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/early': {
+      id: '/early'
+      path: '/early'
+      fullPath: '/early'
+      preLoaderRoute: typeof EarlyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/feed': {
       id: '/feed'
       path: '/feed'
@@ -210,6 +282,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FriendsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/jobs': {
+      id: '/jobs'
+      path: '/jobs'
+      fullPath: '/jobs'
+      preLoaderRoute: typeof JobsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/leaderboard': {
       id: '/leaderboard'
       path: '/leaderboard'
@@ -217,11 +296,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LeaderboardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/plugins': {
+      id: '/plugins'
+      path: '/plugins'
+      fullPath: '/plugins'
+      preLoaderRoute: typeof PluginsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/receive-tips': {
+      id: '/receive-tips'
+      path: '/receive-tips'
+      fullPath: '/receive-tips'
+      preLoaderRoute: typeof ReceiveTipsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sign-in': {
       id: '/sign-in'
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/start': {
+      id: '/start'
+      path: '/start'
+      fullPath: '/start'
+      preLoaderRoute: typeof StartRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/streaks': {
@@ -259,10 +359,15 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   BrowseRoute: BrowseRoute,
+  EarlyRoute: EarlyRoute,
   FeedRoute: FeedRoute,
   FriendsRoute: FriendsRoute,
+  JobsRoute: JobsRoute,
   LeaderboardRoute: LeaderboardRoute,
+  PluginsRoute: PluginsRoute,
+  ReceiveTipsRoute: ReceiveTipsRoute,
   SignInRoute: SignInRoute,
+  StartRoute: StartRoute,
   StreaksRoute: StreaksRoute,
   PluginPluginIdRoute: PluginPluginIdRoute,
   ProfileUserIdRoute: ProfileUserIdRoute,

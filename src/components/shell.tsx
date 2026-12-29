@@ -1,24 +1,23 @@
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { AudioLines, Flame, LayoutGrid, Music2, Search, Trophy, Users } from "lucide-react";
+import { AudioLines, Briefcase, LayoutGrid, Medal, Music2, Trophy } from "lucide-react";
 import { currentUser, useParty } from "@/lib/store";
 import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
-import { accountLabel, usableName, usernameError } from "@/lib/account-name";
+import { accountAvatar, sessionLabel, signInMethodLabel, usernameError } from "@/lib/account-name";
 import { solanaAddressFromAccount } from "@/lib/solana";
+import { previewPathPrefix } from "@/lib/preview-path-prefix";
+import { rememberReturn, takeReturn } from "@/lib/return-to";
 import { Avatar, cn, PrimaryButton, TextInput } from "./ui";
 
 const NAV = [
-  { to: "/", label: "My Plugins", icon: LayoutGrid, exact: true },
-  { to: "/browse", label: "Browse", icon: Search, exact: false },
-  { to: "/feed", label: "Feed", icon: AudioLines, exact: false },
-  { to: "/friends", label: "Friends", icon: Users, exact: false },
-  { to: "/leaderboard", label: "Top Contributors", icon: Trophy, exact: false },
-  { to: "/streaks", label: "Streaks", icon: Flame, exact: false },
-  { to: "/about", label: "About", icon: Music2, exact: false },
+  { to: "/jobs", label: "Job Board", short: "Jobs", icon: Briefcase, exact: false },
+  { to: "/feed", label: "Feed", short: "Feed", icon: AudioLines, exact: false },
+  { to: "/browse", label: "Plugins", short: "Plugins", icon: LayoutGrid, exact: false },
+  { to: "/leaderboard", label: "Top Contributors", short: "Top", icon: Trophy, exact: false },
+  { to: "/early", label: "Early Adopters", short: "Early", icon: Medal, exact: false },
+  { to: "/about", label: "About", short: "About", icon: Music2, exact: false },
 ] as const;
-
-const GUEST_NAV = NAV.filter((item) => item.to === "/browse" || item.to === "/feed" || item.to === "/leaderboard" || item.to === "/about");
 
 function UsernamePrompt({ onSave }: { onSave: (name: string) => Promise<string | null> }) {
   const [value, setValue] = useState("");
@@ -67,44 +66,67 @@ function UsernamePrompt({ onSave }: { onSave: (name: string) => Promise<string |
   );
 }
 
-function Wordmark({ to }: { to: "/" | "/browse" }) {
+function Wordmark() {
   return (
-    <Link to={to} className="block min-w-0 truncate">
-      <span className="font-display text-xl font-bold tracking-tight text-fg">
+    <Link to="/feed" className="flex min-w-0 items-end gap-1">
+      <img src="/logo.png" alt="" className="h-8 w-8 shrink-0 object-contain object-bottom" />
+      <span className="truncate font-display text-xl/tight font-bold tracking-tight text-fg">
         Plugin<span className="text-lime">Party</span>
       </span>
     </Link>
   );
 }
 
-function stringField(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function UserSwitcher() {
-  const users = useParty((state) => state.users).filter((user) => user.id === "ankit" || user.id === "alexis");
-  const currentUserId = useParty((state) => state.currentUserId);
-  const switchUser = useParty((state) => state.switchUser);
+function AccountLinks({ stacked = false, onNavigate }: { stacked?: boolean; onNavigate?: () => void }) {
+  const user = useParty(currentUser);
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [isolated, setIsolated] = useState(false);
+  useEffect(() => {
+    setIsolated(window.crossOriginIsolated);
+  }, []);
+  if (user.id === "guest") return null;
+  const prefix = isolated ? (previewPathPrefix(window.location.hostname, window.location.pathname) ?? "") : "";
+  const items = [
+    { key: "profile", label: "My Profile", href: `/profile/${user.id}`, active: pathname.startsWith("/profile/") },
+    { key: "plugins", label: "My Plugins", href: "/plugins", active: pathname === "/plugins" },
+    { key: "friends", label: "My Friends", href: "/friends", active: pathname.startsWith("/friends") },
+    { key: "streak", label: "My Streak", href: "/streaks", active: pathname.startsWith("/streaks") },
+  ] as const;
   return (
-    <label className="flex min-w-0 items-center gap-2 text-sm">
-      <span className="shrink-0 text-muted">You are</span>
-      <select
-        aria-label="You are"
-        value={currentUserId}
-        onChange={(event) => switchUser(event.target.value)}
-        className="h-11 min-w-0 border-2 border-line bg-surface px-3 font-semibold text-fg"
-      >
-        {users.map((user) => (
-          <option key={user.id} value={user.id}>
-            {user.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <nav className={cn("flex gap-2", stacked ? "flex-col" : "flex-wrap")} aria-label="Your pages">
+      {items.map((item) => {
+        const className = cn(
+          "inline-flex h-11 items-center border-2 px-3 text-sm font-bold",
+          stacked && "justify-center",
+          item.active ? "border-lime bg-lime text-ink" : "border-line text-fg hover:border-indigo",
+        );
+        if (isolated) {
+          return (
+            <a key={item.key} href={`${prefix}${item.href}`} onClick={onNavigate} className={className}>
+              {item.label}
+            </a>
+          );
+        }
+        if (item.key === "profile") {
+          return (
+            <Link key={item.key} to="/profile/$userId" params={{ userId: user.id }} onClick={onNavigate} className={className}>
+              {item.label}
+            </Link>
+          );
+        }
+        return (
+          <Link key={item.key} to={item.href} onClick={onNavigate} className={className}>
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
-function AccountMenu({ avatar, name }: { avatar: string; name: string }) {
+export { AccountLinks };
+
+function AccountMenu({ avatar, name, method }: { avatar: string; name: string; method: string }) {
   const user = useParty(currentUser);
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -131,16 +153,8 @@ function AccountMenu({ avatar, name }: { avatar: string; name: string }) {
       </button>
       {open ? (
         <div className="absolute right-0 z-40 mt-2 w-56 border-2 border-line bg-surface p-3">
-          {user.id !== "guest" ? (
-            <Link
-              to="/profile/$userId"
-              params={{ userId: user.id }}
-              onClick={() => setOpen(false)}
-              className="flex h-11 w-full items-center justify-center border-2 border-lime bg-lime text-sm font-bold text-ink"
-            >
-              My Profile
-            </Link>
-          ) : null}
+          <AccountLinks stacked onNavigate={() => setOpen(false)} />
+          {method ? <p className="mt-3 text-xs text-muted">Signed in with {method}</p> : null}
           <button
             type="button"
             onClick={() => void signOut()}
@@ -157,29 +171,35 @@ function AccountMenu({ avatar, name }: { avatar: string; name: string }) {
 function NavLink({
   to,
   label,
+  short,
   icon: Icon,
   exact,
   compact,
+  onNavigate,
 }: {
   to: (typeof NAV)[number]["to"];
   label: string;
+  short: string;
   icon: (typeof NAV)[number]["icon"];
   exact: boolean;
   compact?: boolean;
+  onNavigate?: () => void;
 }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [isolated, setIsolated] = useState(false);
+  useEffect(() => {
+    setIsolated(window.crossOriginIsolated);
+  }, []);
   const active = exact ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
-  return (
-    <Link
-      to={to}
-      className={cn(
-        "nav-link group relative flex items-center gap-2.5 overflow-hidden",
-        compact ? "h-14 flex-col justify-center gap-0.5 border-t-2 px-1" : "h-11 border-l-[3px] px-3",
-        active
-          ? "nav-link-active border-lime bg-surface text-fg"
-          : "border-transparent text-muted hover:border-lime/50 hover:bg-surface-2 hover:text-lime",
-      )}
-    >
+  const className = cn(
+    "nav-link group relative flex items-center gap-2.5 overflow-hidden",
+    compact ? "h-14 min-w-0 flex-col justify-center gap-0.5 border-t-2 px-1" : "h-11 border-l-[3px] px-3",
+    active
+      ? "nav-link-active border-lime bg-surface text-fg"
+      : "border-transparent text-muted hover:border-lime/50 hover:bg-surface-2 hover:text-lime",
+  );
+  const body = (
+    <>
       <Icon
         className={cn("nav-link-icon h-4 w-4 shrink-0", active ? "text-lime" : "text-current group-hover:text-lime")}
         aria-hidden="true"
@@ -187,11 +207,24 @@ function NavLink({
       <span
         className={cn(
           "nav-link-label font-edge text-[13px] font-semibold uppercase tracking-[0.08em]",
-          compact && "max-w-[4.6rem] text-center text-[9px] leading-tight tracking-[0.04em]",
+          compact && "w-full truncate text-center text-[10px] leading-tight tracking-normal",
         )}
       >
-        {label}
+        {compact ? short : label}
       </span>
+    </>
+  );
+  if (isolated) {
+    const prefix = previewPathPrefix(window.location.hostname, window.location.pathname) ?? "";
+    return (
+      <a href={`${prefix}${to}`} onClick={onNavigate} className={className}>
+        {body}
+      </a>
+    );
+  }
+  return (
+    <Link to={to} onClick={onNavigate} className={className}>
+      {body}
     </Link>
   );
 }
@@ -201,21 +234,36 @@ export function Shell({ children }: { children: ReactNode }) {
   const adoptAccount = useParty((state) => state.adoptAccount);
   const refreshFromServer = useParty((state) => state.refreshFromServer);
   const setDisplayName = useParty((state) => state.setDisplayName);
-  const { user: account, loading, devUser } = useSupabaseAuth();
+  const { user: account, session, loading } = useSupabaseAuth();
   const signedIn = !loading && Boolean(account);
-  const nav = signedIn ? NAV : GUEST_NAV;
-  const home = signedIn ? "/" : "/browse";
-  const meta = account?.user_metadata ?? {};
-  const avatarUrl = stringField(meta.avatar_url) || stringField(meta.picture);
-  const fromAuth = usableName(accountLabel(account));
-  const fromProfile = account && user.id === account.id ? usableName(user.name) : "";
-  const label = fromAuth || fromProfile || (devUser ? user.name : "");
-  const needsName = Boolean(account) && !devUser && !fromAuth && !fromProfile;
+  const token = session?.access_token;
+  const avatarUrl = accountAvatar(account, token);
+  const fromProfile = account && user.id === account.id ? user.name : "";
+  const label = sessionLabel(account, token, fromProfile);
+  const method = signInMethodLabel(account, token);
+  const needsName = Boolean(account) && !label;
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    if (useParty.persist.hasHydrated()) {
+      setHydrated(true);
+      return;
+    }
+    return useParty.persist.onFinishHydration(() => setHydrated(true));
+  }, []);
+
+  useEffect(() => {
+    if (loading || !account) return;
+    const back = takeReturn();
+    if (!back) return;
+    const here = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (here !== back) window.location.replace(back);
+  }, [loading, account]);
 
   useLayoutEffect(() => {
-    if (loading) return;
-    if (!devUser && account) {
-      const name = fromAuth || fromProfile;
+    if (!hydrated || loading) return;
+    if (account) {
+      const name = label;
       const profile = {
         id: account.id,
         name,
@@ -227,16 +275,40 @@ export function Shell({ children }: { children: ReactNode }) {
       return;
     }
     void refreshFromServer(null);
-  }, [loading, account, devUser, adoptAccount, refreshFromServer, fromAuth, fromProfile, user.id, meta.global_name, meta.full_name, meta.name, meta.preferred_username, meta.username]);
+  }, [hydrated, loading, account, adoptAccount, refreshFromServer, label, user.id]);
+
+  useEffect(() => {
+    if (!hydrated || loading) return;
+    const pull = () => {
+      if (document.visibilityState === "hidden") return;
+      if (account) {
+        void refreshFromServer({
+          id: account.id,
+          name: label,
+          email: account.email ?? "",
+          solanaAddress: solanaAddressFromAccount(account),
+        });
+        return;
+      }
+      void refreshFromServer(null);
+    };
+    const timer = window.setInterval(pull, 15000);
+    window.addEventListener("focus", pull);
+    document.addEventListener("visibilitychange", pull);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", pull);
+      document.removeEventListener("visibilitychange", pull);
+    };
+  }, [hydrated, loading, account, label, refreshFromServer]);
 
   return (
-    <div className="min-h-dvh bg-bg text-fg">
+    <div className="min-h-dvh overflow-x-clip bg-bg text-fg">
       <div className="mx-auto flex w-full max-w-6xl">
-        <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r-2 border-line px-4 py-6 md:flex">
-          <Wordmark to={home} />
-          <p className="mt-1 text-xs text-muted">Discover new plugins with friends</p>
+        <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col overflow-y-auto border-r-2 border-line px-4 py-6 md:flex">
+          <Wordmark />
           <nav className="mt-8 flex flex-col gap-1">
-            {nav.map((item) => (
+            {NAV.map((item) => (
               <NavLink key={item.to} {...item} />
             ))}
           </nav>
@@ -244,19 +316,18 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="min-w-0 flex-1">
           <header className="flex items-center justify-between gap-3 border-b-2 border-line px-4 py-3 md:justify-end md:px-8">
             <div className="min-w-0 md:hidden">
-              <Wordmark to={home} />
-              <p className="text-[11px] text-muted">Discover new plugins with friends</p>
+              <Wordmark />
             </div>
-            <div className="flex min-w-0 items-center justify-end gap-3">
+            <div className="flex min-w-0 items-center justify-end gap-2">
               {signedIn ? (
                 <>
-                  <p className="min-w-0 truncate text-xs text-muted">{label ? `Signed in as ${label}` : "Signed in"}</p>
-                  {devUser ? <UserSwitcher /> : null}
-                  <AccountMenu avatar={user.avatarUrl || avatarUrl} name={label || "You"} />
+                  <p className="hidden min-w-0 truncate text-xs text-muted sm:block">{label ? `Signed in as ${label}` : "Signed in"}</p>
+                  <AccountMenu avatar={user.avatarUrl || avatarUrl} name={label || "You"} method={method} />
                 </>
               ) : (
                 <Link
                   to="/sign-in"
+                  onClick={() => rememberReturn()}
                   className="inline-flex h-11 shrink-0 items-center border-2 border-lime bg-lime px-3 text-sm font-bold text-ink"
                 >
                   Sign in
@@ -264,17 +335,12 @@ export function Shell({ children }: { children: ReactNode }) {
               )}
             </div>
           </header>
-          <main className="px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">{children}</main>
+          <main className="min-w-0 px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-10">{children}</main>
         </div>
       </div>
       {needsName ? <UsernamePrompt onSave={setDisplayName} /> : null}
-      <nav
-        className={cn(
-          "fixed inset-x-0 bottom-0 z-30 grid border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden",
-          signedIn ? "grid-cols-7" : "grid-cols-4",
-        )}
-      >
-        {nav.map((item) => (
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden">
+        {NAV.map((item) => (
           <NavLink key={item.to} {...item} compact />
         ))}
       </nav>

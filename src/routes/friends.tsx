@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
-import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { Shell } from "@/components/shell";
-import { Avatar, GhostButton, PrimaryButton, TextInput } from "@/components/ui";
+import { useEffect, useMemo, useState } from "react";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { Shell, AccountLinks } from "@/components/shell";
+import { Avatar, GhostButton, TextInput } from "@/components/ui";
 import { formatMatch, matchScore, totalRanked } from "@/lib/social";
 import { currentUser, useParty } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
@@ -20,6 +20,24 @@ function FriendsPage() {
   const [message, setMessage] = useState("");
   const [results, setResults] = useState<Array<{ id: string; name: string }>>([]);
   const { user: account, loading } = useSupabaseAuth();
+  const localMatches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    return users
+      .filter((person) => person.id !== user.id && person.name.toLowerCase().includes(needle))
+      .slice(0, 8)
+      .map((person) => ({ id: person.id, name: person.name }));
+  }, [query, users, user.id]);
+  const matches = useMemo(() => {
+    const seen = new Set<string>();
+    const rows: Array<{ id: string; name: string }> = [];
+    for (const person of [...localMatches, ...results]) {
+      if (seen.has(person.id) || person.id === user.id) continue;
+      seen.add(person.id);
+      rows.push(person);
+    }
+    return rows.slice(0, 8);
+  }, [localMatches, results, user.id]);
 
   useEffect(() => {
     const needle = query.trim();
@@ -62,17 +80,18 @@ function FriendsPage() {
       <div className="mx-auto max-w-3xl">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">{user.name}</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">Friends</h1>
+        <AccountLinks />
         <p className="mt-2 max-w-xl text-sm text-muted">
           Search the username or email of anyone with a Plugin Party account. Their rankings show up in your feed.
         </p>
 
         <form
-          className="mt-6"
+          className="relative mt-6"
           onSubmit={(event) => {
             event.preventDefault();
-            const only = results.length === 1 ? results[0] : null;
+            const only = matches.length === 1 ? matches[0] : null;
             if (only) add(only.id);
-            else setMessage(results.length === 0 ? "No Plugin Party account matches that." : "Pick one from the list.");
+            else setMessage(matches.length === 0 ? "No Plugin Party account matches that." : "Pick one from the list.");
           }}
         >
           <TextInput
@@ -83,43 +102,61 @@ function FriendsPage() {
             }}
             placeholder="Username or email"
             aria-label="Find a friend"
+            aria-expanded={query.trim().length > 0}
+            aria-controls="friend-matches"
           />
+          {query.trim() ? (
+            <ul id="friend-matches" className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto border-2 border-line bg-surface">
+              {matches.length === 0 ? (
+                <li className="px-3 py-2 text-sm text-muted">No usernames match.</li>
+              ) : (
+                matches.map((person) => {
+                  const already = user.friends.includes(person.id);
+                  return (
+                    <li key={person.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                      <Link
+                        to="/profile/$userId"
+                        params={{ userId: person.id }}
+                        className="min-w-0 truncate font-semibold hover:text-lime"
+                      >
+                        {person.name}
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={already}
+                        onClick={() => add(person.id)}
+                        className="shrink-0 text-xs font-semibold text-muted hover:text-fg disabled:hover:text-muted"
+                      >
+                        {already ? "Friends" : "Add"}
+                      </button>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          ) : null}
         </form>
-        {results.length > 0 ? (
-          <ul className="mt-3 flex flex-col gap-2">
-            {results.map((person) => {
-              const already = user.friends.includes(person.id);
-              return (
-                <li key={person.id} className="flex items-center gap-3 border-2 border-line bg-bg px-3 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{person.name}</p>
-                  </div>
-                  <PrimaryButton type="button" className="h-10 shrink-0 px-3" disabled={already} onClick={() => add(person.id)}>
-                    {already ? "Friends" : "Add"}
-                  </PrimaryButton>
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-        <p className="mt-2 text-sm text-muted">{message || "Type at least two letters."}</p>
+        <p className="mt-2 text-sm text-muted">{message || "Type a username. Matches show up as you go."}</p>
 
         <ul className="mt-6 flex flex-col gap-2">
           {friends.length === 0 && <li className="text-sm text-muted">No friends yet.</li>}
           {friends.map((friend) => {
             const score = matchScore(user, friend);
             return (
-              <li
-                key={friend.id}
-                className="flex items-center gap-3 border-2 border-line bg-surface px-4 py-3"
-              >
-                <Avatar name={friend.name} src={friend.avatarUrl} seed={friend.id} />
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{friend.name}</p>
-                  <p className="truncate text-sm text-muted">
-                    {totalRanked(friend)} ranked · {formatMatch(score)}
-                  </p>
-                </div>
+              <li key={friend.id} className="flex items-center gap-3 border-2 border-line bg-surface px-4 py-3">
+                <Link
+                  to="/profile/$userId"
+                  params={{ userId: friend.id }}
+                  className="flex min-w-0 flex-1 items-center gap-3 hover:text-lime"
+                >
+                  <Avatar name={friend.name} src={friend.avatarUrl} seed={friend.id} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{friend.name}</p>
+                    <p className="truncate text-sm text-muted">
+                      {totalRanked(friend)} ranked · {formatMatch(score)}
+                    </p>
+                  </div>
+                </Link>
                 <GhostButton type="button" className="h-10 px-3" onClick={() => removeFriend(friend.id)}>
                   Remove
                 </GhostButton>

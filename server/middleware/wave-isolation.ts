@@ -12,6 +12,8 @@ export default async function waveIsolation(
   const path = event.url.pathname;
   const asset = path.includes("/wavewalletdk/");
   const walletPage =
+    path === "/wallet" ||
+    path.startsWith("/wallet/") ||
     path === "/receive-tips" ||
     path.startsWith("/receive-tips/") ||
     (event.url.searchParams.get("wallet") === "1" && /\/profile\/[^/]+/.test(path));

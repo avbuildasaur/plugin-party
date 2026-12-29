@@ -126,10 +126,6 @@ export function WaveSpend() {
     <div className="mt-6 border-t-2 border-line pt-4">
       <h3 className="font-display text-xl font-bold">Spend</h3>
       <p className="mt-2 text-sm leading-relaxed text-muted">
-        Confirmed: {confirmed.toLocaleString("en-US")} sats
-        {balance ? `. Incoming: ${balance.pendingInSat.toLocaleString("en-US")}. Outgoing: ${balance.pendingOutSat.toLocaleString("en-US")}.` : "."}
-      </p>
-      <p className="mt-2 text-sm leading-relaxed text-muted">
         Lightning sends and moves to a normal bitcoin address both wait for a quote. Nothing leaves this wallet until you confirm that quote. One payment can be at most {MAINNET_VTXO_CAP_SAT.toLocaleString("en-US")} sats. You pay the fee. A send cannot be undone.
       </p>
       {recovery.status === "restoring" ? <p className="mt-2 text-sm text-tan">Looking for funds that belong to this seed.</p> : null}

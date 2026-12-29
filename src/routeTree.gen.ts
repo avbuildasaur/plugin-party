@@ -22,6 +22,7 @@ import { Route as ReceiveTipsRouteImport } from './routes/receive-tips'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as StreaksRouteImport } from './routes/streaks'
+import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as PluginPluginIdRouteImport } from './routes/plugin.$pluginId'
 import { Route as ProfileUserIdRouteImport } from './routes/profile.$userId'
 import { Route as RankPluginIdRouteImport } from './routes/rank.$pluginId'
@@ -91,6 +92,11 @@ const StreaksRoute = StreaksRouteImport.update({
   path: '/streaks',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WalletRoute = WalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PluginPluginIdRoute = PluginPluginIdRouteImport.update({
   id: '/plugin/$pluginId',
   path: '/plugin/$pluginId',
@@ -121,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/start': typeof StartRoute
   '/streaks': typeof StreaksRoute
+  '/wallet': typeof WalletRoute
   '/plugin/$pluginId': typeof PluginPluginIdRoute
   '/profile/$userId': typeof ProfileUserIdRoute
   '/rank/$pluginId': typeof RankPluginIdRoute
@@ -139,6 +146,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/start': typeof StartRoute
   '/streaks': typeof StreaksRoute
+  '/wallet': typeof WalletRoute
   '/plugin/$pluginId': typeof PluginPluginIdRoute
   '/profile/$userId': typeof ProfileUserIdRoute
   '/rank/$pluginId': typeof RankPluginIdRoute
@@ -158,6 +166,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/start': typeof StartRoute
   '/streaks': typeof StreaksRoute
+  '/wallet': typeof WalletRoute
   '/plugin/$pluginId': typeof PluginPluginIdRoute
   '/profile/$userId': typeof ProfileUserIdRoute
   '/rank/$pluginId': typeof RankPluginIdRoute
@@ -178,6 +187,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/start'
     | '/streaks'
+    | '/wallet'
     | '/plugin/$pluginId'
     | '/profile/$userId'
     | '/rank/$pluginId'
@@ -196,6 +206,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/start'
     | '/streaks'
+    | '/wallet'
     | '/plugin/$pluginId'
     | '/profile/$userId'
     | '/rank/$pluginId'
@@ -214,6 +225,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/start'
     | '/streaks'
+    | '/wallet'
     | '/plugin/$pluginId'
     | '/profile/$userId'
     | '/rank/$pluginId'
@@ -233,6 +245,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   StartRoute: typeof StartRoute
   StreaksRoute: typeof StreaksRoute
+  WalletRoute: typeof WalletRoute
   PluginPluginIdRoute: typeof PluginPluginIdRoute
   ProfileUserIdRoute: typeof ProfileUserIdRoute
   RankPluginIdRoute: typeof RankPluginIdRoute
@@ -331,6 +344,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StreaksRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/wallet': {
+      id: '/wallet'
+      path: '/wallet'
+      fullPath: '/wallet'
+      preLoaderRoute: typeof WalletRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/plugin/$pluginId': {
       id: '/plugin/$pluginId'
       path: '/plugin/$pluginId'
@@ -369,6 +389,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   StartRoute: StartRoute,
   StreaksRoute: StreaksRoute,
+  WalletRoute: WalletRoute,
   PluginPluginIdRoute: PluginPluginIdRoute,
   ProfileUserIdRoute: ProfileUserIdRoute,
   RankPluginIdRoute: RankPluginIdRoute,

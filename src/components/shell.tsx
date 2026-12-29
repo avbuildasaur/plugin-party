@@ -81,13 +81,15 @@ function AccountLinks({ stacked = false, onNavigate }: { stacked?: boolean; onNa
   const user = useParty(currentUser);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [isolated, setIsolated] = useState(false);
+  const [prefix, setPrefix] = useState("");
   useEffect(() => {
     setIsolated(window.crossOriginIsolated);
+    setPrefix(previewPathPrefix(window.location.hostname, window.location.pathname) ?? "");
   }, []);
   if (user.id === "guest") return null;
-  const prefix = isolated ? (previewPathPrefix(window.location.hostname, window.location.pathname) ?? "") : "";
   const items = [
     { key: "profile", label: "My Profile", href: `/profile/${user.id}`, active: pathname.startsWith("/profile/") },
+    { key: "wallet", label: "My Wallet", href: "/wallet", active: pathname === "/wallet" },
     { key: "plugins", label: "My Plugins", href: "/plugins", active: pathname === "/plugins" },
     { key: "friends", label: "My Friends", href: "/friends", active: pathname.startsWith("/friends") },
     { key: "streak", label: "My Streak", href: "/streaks", active: pathname.startsWith("/streaks") },
@@ -100,6 +102,13 @@ function AccountLinks({ stacked = false, onNavigate }: { stacked?: boolean; onNa
           stacked && "justify-center",
           item.active ? "border-lime bg-lime text-ink" : "border-line text-fg hover:border-indigo",
         );
+        if (item.key === "wallet") {
+          return (
+            <a key={item.key} href={`${prefix}${item.href}`} onClick={onNavigate} className={className}>
+              {item.label}
+            </a>
+          );
+        }
         if (isolated) {
           return (
             <a key={item.key} href={`${prefix}${item.href}`} onClick={onNavigate} className={className}>

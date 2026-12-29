@@ -11,7 +11,7 @@ export interface BoardJob {
   id: string;
   posterId: string;
   posterName: string;
-  /** The problem, also what older posts stored as the whole brief. */
+  /** The ask, also what older posts stored as the whole brief. */
   brief: string;
   problem: string;
   work: string;
@@ -351,6 +351,7 @@ export const useJobBoard = create<JobBoardState>()(
         const work = input.work.trim();
         const done = input.done.trim();
         if (!actor.id || problem.length < 8 || work.length < 8 || done.length < 8 || input.bountySats < 1000) return;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(input.turnaround)) return;
         const job: BoardJob = {
           id: uid("job"),
           posterId: actor.id,

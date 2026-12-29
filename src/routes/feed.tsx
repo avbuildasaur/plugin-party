@@ -7,7 +7,7 @@ import { Avatar, cn } from "@/components/ui";
 import { formatStamp } from "@/lib/social";
 import { useParty } from "@/lib/store";
 import { formatBounty, useJobBoard, type BoardJob } from "@/lib/job-board";
-import { JobAsk, JobSound } from "@/components/job-board";
+import { JobAsk, JobSound, formatJobDue } from "@/components/job-board";
 import type { SongDay } from "@/lib/song-day";
 import { supabase } from "@/lib/supabase";
 import { isMockAccount } from "@/lib/mock-accounts";
@@ -332,7 +332,8 @@ function FeedPage() {
                           </Link>
                         </p>
                         <Link to="/jobs" className="mt-3 block">
-                          <JobAsk job={item.job} />
+                          <JobAsk job={item.job} showAskLabel={false} />
+                          {item.job.turnaround ? <p className="mt-2 text-sm text-muted">Due {formatJobDue(item.job.turnaround)}</p> : null}
                           <p className="mt-2 text-xs text-muted">
                             {formatStamp(item.timestamp)}
                             {item.job.status === "filled" && item.job.assigneeName ? ` · filled by ${item.job.assigneeName}` : ""}

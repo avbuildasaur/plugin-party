@@ -11,6 +11,8 @@ import { grokPwaPlugin } from "./scripts/grok-pwa-plugin.mjs";
 // @ts-expect-error JS plugin alongside the TS vite config
 import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
 import { isMigrationFile } from "./scripts/migration-plan.mjs";
+import { esploraSuffix, proxyEsploraRequest } from "./server/esplora-proxy.ts";
+import type { IncomingMessage, ServerResponse } from "node:http";
 
 /** The files `src/lib/db.ts` globs — same directory, same non-recursive scope. */
 function hasGlobbedMigrations(root: string): boolean {
@@ -142,13 +144,76 @@ function authPopupPlugin(): Plugin {
   };
 }
 
+function readNodeBody(req: IncomingMessage): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > 100_000) {
+        reject(new Error("too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(new Uint8Array(Buffer.concat(chunks))));
+    req.on("error", reject);
+  });
+}
+
+function esploraProxyPlugin(): Plugin {
+  const handle = async (req: IncomingMessage, res: ServerResponse, next: (err?: unknown) => void) => {
+    try {
+      const raw = req.url ?? "";
+      const queryAt = raw.indexOf("?");
+      const path = queryAt === -1 ? raw : raw.slice(0, queryAt);
+      const search = queryAt === -1 ? "" : raw.slice(queryAt);
+      const suffix = esploraSuffix(path, search);
+      if (suffix === null) {
+        next();
+        return;
+      }
+      const method = (req.method ?? "GET").toUpperCase();
+      const response = await proxyEsploraRequest({
+        method,
+        suffix,
+        body: method === "POST" ? await readNodeBody(req) : null,
+        contentType: typeof req.headers["content-type"] === "string" ? req.headers["content-type"] : null,
+      });
+      res.statusCode = response.status;
+      const type = response.headers.get("content-type");
+      if (type) res.setHeader("content-type", type);
+      res.setHeader("cache-control", response.headers.get("cache-control") ?? "no-store");
+      res.end(Buffer.from(await response.arrayBuffer()));
+    } catch (err) {
+      console.error("[esplora] proxy failed:", err);
+      if (!res.headersSent) {
+        res.statusCode = 502;
+        res.setHeader("content-type", "text/plain; charset=utf-8");
+        res.end("The bitcoin network did not answer.");
+      }
+    }
+  };
+  return {
+    name: "esplora-proxy",
+    configureServer(server) {
+      server.middlewares.use(handle);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(handle);
+    },
+  };
+}
+
 function waveIsolationPlugin(): Plugin {
   const apply = (req: { url?: string }, res: { setHeader: (name: string, value: string) => void }, next: () => void) => {
     const raw = req.url ?? "";
     const url = raw.split("?")[0] ?? "";
     const query = raw.split("?")[1] ?? "";
     const walletOnProfile = query.includes("wallet=1") && /\/profile\/[^/]+/.test(url);
-    if (url === "/receive-tips" || url.startsWith("/receive-tips/") || walletOnProfile) {
+    const walletPage = url === "/wallet" || url.startsWith("/wallet/") || url === "/receive-tips" || url.startsWith("/receive-tips/");
+    if (walletPage || walletOnProfile) {
       res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
       res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
     }
@@ -187,6 +252,7 @@ export default defineConfig(({ command, isPreview }) => ({
   },
   resolve: { tsconfigPaths: true },
   plugins: [
+    esploraProxyPlugin(),
     waveIsolationPlugin(),
     pgliteBootstrapPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.

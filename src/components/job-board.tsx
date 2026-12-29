@@ -26,6 +26,21 @@ type FilterId = "all" | "auto";
 
 const fieldClass = "w-full border-2 border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted";
 
+function todayISO(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+export function formatJobDue(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
 async function compressShot(file: File): Promise<string> {
   if (!file.type.startsWith("image/")) throw new Error("Use an image file.");
   if (file.size > 12 * 1024 * 1024) throw new Error("That image is over 12 MB.");
@@ -93,12 +108,12 @@ function posterProfileId(id: string): string | null {
   return isRealProfile(id) ? id : null;
 }
 
-export function JobAsk({ job }: { job: BoardJob }) {
+export function JobAsk({ job, showAskLabel = true }: { job: BoardJob; showAskLabel?: boolean }) {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">The problem</p>
-        <p className="mt-1 text-base leading-relaxed">{job.problem || job.brief}</p>
+        {showAskLabel ? <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">The Ask</p> : null}
+        <p className={cn("leading-relaxed", showAskLabel ? "mt-1 text-base" : "text-base")}>{job.problem || job.brief}</p>
       </div>
       {job.work ? (
         <div>
@@ -108,7 +123,7 @@ export function JobAsk({ job }: { job: BoardJob }) {
       ) : null}
       {job.done ? (
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Done when</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Completion Criteria</p>
           <p className="mt-1 text-sm leading-relaxed">{job.done}</p>
         </div>
       ) : null}
@@ -148,7 +163,7 @@ function JobCard({
           {mine && requests > 0 ? <Pill tone="violet">{requests} waiting</Pill> : null}
         </span>
         <span className="mt-3 line-clamp-4 font-display text-xl font-bold leading-snug text-fg">{job.problem || job.brief}</span>
-        {job.done ? <span className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">Done when {job.done}</span> : null}
+        {job.done ? <span className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">Completion Criteria {job.done}</span> : null}
         {job.image ? <img src={job.image} alt="" className="mt-3 h-36 w-full object-cover" /> : null}
         <span className="mt-3 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</span>
         <span className="mt-3 flex flex-wrap gap-1.5">
@@ -167,7 +182,7 @@ function JobCard({
                 {label}
                 {mine ? <span className="font-normal text-muted"> · your post</span> : null}
               </span>
-              <span className="block truncate text-xs text-muted">{[job.length, job.turnaround].filter(Boolean).join(" · ")}</span>
+              <span className="block truncate text-xs text-muted">{[job.length, job.turnaround ? `Due ${formatJobDue(job.turnaround)}` : ""].filter(Boolean).join(" · ")}</span>
             </span>
           </Link>
         ) : (
@@ -178,7 +193,7 @@ function JobCard({
                 {label}
                 {mine ? <span className="font-normal text-muted"> · your post</span> : null}
               </span>
-              <span className="block truncate text-xs text-muted">{[job.length, job.turnaround].filter(Boolean).join(" · ")}</span>
+              <span className="block truncate text-xs text-muted">{[job.length, job.turnaround ? `Due ${formatJobDue(job.turnaround)}` : ""].filter(Boolean).join(" · ")}</span>
             </span>
           </span>
         )}
@@ -476,7 +491,7 @@ function JobDrawer({
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Bounty</p>
             <p className="mt-1 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</p>
-            <p className="mt-1 text-xs text-muted">{[job.length, job.turnaround].filter(Boolean).join(" · ")}</p>
+            <p className="mt-1 text-xs text-muted">{[job.length, job.turnaround ? `Due ${formatJobDue(job.turnaround)}` : ""].filter(Boolean).join(" · ")}</p>
           </div>
           <button
             type="button"
@@ -668,7 +683,7 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
   const [bounty, setBounty] = useState("25000");
   const [unit, setUnit] = useState<"sats" | "usd">("sats");
   const [length, setLength] = useState("");
-  const [turnaround, setTurnaround] = useState("today");
+  const [turnaround, setTurnaround] = useState(todayISO);
   const [tags, setTags] = useState("");
   const [auto, setAuto] = useState(false);
   const [names, setNames] = useState("");
@@ -700,7 +715,7 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
     const raw = Number(bounty);
     const amount = unit === "usd" ? satsFromUsd(raw) : Math.round(raw);
     if (problem.trim().length < 8) {
-      setError("Say what the problem is.");
+      setError("Say what the ask is.");
       return;
     }
     if (work.trim().length < 8) {
@@ -708,7 +723,11 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
       return;
     }
     if (done.trim().length < 8) {
-      setError("Say what done looks like.");
+      setError("Say what the completion criteria are.");
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(turnaround)) {
+      setError("Pick the date this should be done by.");
       return;
     }
     if (!Number.isFinite(raw) || raw <= 0 || !Number.isFinite(amount) || amount < 1000 || amount > 500000) {
@@ -754,10 +773,10 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
           </button>
         </div>
         <p className="mt-2 text-sm text-muted">
-          Say the problem, the work, and what done looks like. People message you unless their username is on the list.
+          Say the ask, the work, and the completion criteria. People message you unless their username is on the list.
         </p>
         <div className="mt-4">
-          <FieldLabel htmlFor="job-problem">The problem</FieldLabel>
+          <FieldLabel htmlFor="job-problem">The Ask</FieldLabel>
           <textarea
             id="job-problem"
             value={problem}
@@ -781,7 +800,7 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
           />
         </div>
         <div className="mt-3">
-          <FieldLabel htmlFor="job-done">Done when</FieldLabel>
+          <FieldLabel htmlFor="job-done">Completion Criteria</FieldLabel>
           <textarea
             id="job-done"
             value={done}
@@ -856,17 +875,16 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
           </div>
         </div>
         <div className="mt-3">
-          <FieldLabel htmlFor="job-when">When</FieldLabel>
-          <select
+          <FieldLabel htmlFor="job-when">When should this task be done by</FieldLabel>
+          <input
             id="job-when"
+            type="date"
+            required
+            min={todayISO()}
             value={turnaround}
             onChange={(event) => setTurnaround(event.target.value)}
-            className="h-11 w-full border-2 border-line bg-bg px-3 text-sm text-fg"
-          >
-            <option value="today">Today</option>
-            <option value="this week">This week</option>
-            <option value="whenever">Whenever</option>
-          </select>
+            className="h-11 w-full border-2 border-line bg-bg px-3 text-sm text-fg [color-scheme:dark]"
+          />
         </div>
         <div className="mt-3">
           <FieldLabel htmlFor="job-tags">Tags</FieldLabel>

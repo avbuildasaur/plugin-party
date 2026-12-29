@@ -11,7 +11,11 @@ export interface BoardJob {
   id: string;
   posterId: string;
   posterName: string;
+  /** The problem, also what older posts stored as the whole brief. */
   brief: string;
+  problem: string;
+  work: string;
+  done: string;
   bountySats: number;
   length: string;
   turnaround: string;
@@ -284,7 +288,9 @@ interface JobBoardState {
   setBoardName: (name: string) => void;
   syncBoard: () => Promise<void>;
   postJob: (actor: BoardActor, input: {
-    brief: string;
+    problem: string;
+    work: string;
+    done: string;
     bountySats: number;
     length: string;
     turnaround: string;
@@ -341,13 +347,18 @@ export const useJobBoard = create<JobBoardState>()(
         });
       },
       postJob: (actor, input) => {
-        const brief = input.brief.trim();
-        if (!actor.id || brief.length < 8 || input.bountySats < 1000) return;
+        const problem = input.problem.trim();
+        const work = input.work.trim();
+        const done = input.done.trim();
+        if (!actor.id || problem.length < 8 || work.length < 8 || done.length < 8 || input.bountySats < 1000) return;
         const job: BoardJob = {
           id: uid("job"),
           posterId: actor.id,
           posterName: actor.name || "You",
-          brief: brief.slice(0, 280),
+          brief: problem.slice(0, 400),
+          problem: problem.slice(0, 400),
+          work: work.slice(0, 400),
+          done: done.slice(0, 400),
           bountySats: Math.min(500000, Math.round(input.bountySats)),
           length: input.length.trim().slice(0, 32),
           turnaround: input.turnaround,

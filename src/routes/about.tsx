@@ -65,6 +65,9 @@ function AboutPage() {
             If you'd rather use something else, skip the wallet. The same Tips section takes a Venmo, Cash App,
             Lightning address, or any other link, handle, or address. Mark one method first. That is the one people see.
           </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            The bitcoin address on a profile looks like a normal one. A tip is bitcoin sent to that address. It does not stay there the way it would in a normal wallet. It is swept into their Plugin Party wallet, and they spend it from that wallet as Lightning. If they want ordinary bitcoin in a normal wallet again, they move it out to an address they choose. They cannot spend it by passing that same address around. Right now the wallet is on a practice network. Real bitcoin sent there is on the wrong network.
+          </p>
         </section>
 
         <section className="mt-10">

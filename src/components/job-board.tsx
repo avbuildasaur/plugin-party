@@ -93,6 +93,29 @@ function posterProfileId(id: string): string | null {
   return isRealProfile(id) ? id : null;
 }
 
+export function JobAsk({ job }: { job: BoardJob }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">The problem</p>
+        <p className="mt-1 text-base leading-relaxed">{job.problem || job.brief}</p>
+      </div>
+      {job.work ? (
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">What needs to be done</p>
+          <p className="mt-1 text-sm leading-relaxed">{job.work}</p>
+        </div>
+      ) : null}
+      {job.done ? (
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Done when</p>
+          <p className="mt-1 text-sm leading-relaxed">{job.done}</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function JobCard({
   job,
   actor,
@@ -124,7 +147,8 @@ function JobCard({
           </Pill>
           {mine && requests > 0 ? <Pill tone="violet">{requests} waiting</Pill> : null}
         </span>
-        <span className="mt-3 line-clamp-4 font-display text-xl font-bold leading-snug text-fg">{job.brief}</span>
+        <span className="mt-3 line-clamp-4 font-display text-xl font-bold leading-snug text-fg">{job.problem || job.brief}</span>
+        {job.done ? <span className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">Done when {job.done}</span> : null}
         {job.image ? <img src={job.image} alt="" className="mt-3 h-36 w-full object-cover" /> : null}
         <span className="mt-3 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</span>
         <span className="mt-3 flex flex-wrap gap-1.5">
@@ -464,9 +488,9 @@ function JobDrawer({
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-          <h2 id="job-title" ref={title} tabIndex={-1} className="text-base leading-relaxed outline-none">
-            {job.brief}
-          </h2>
+          <div id="job-title" ref={title} tabIndex={-1} className="outline-none">
+            <JobAsk job={job} />
+          </div>
           {job.image ? <img src={job.image} alt="" className="mt-4 w-full border-2 border-line object-contain" /> : null}
           <JobSound job={job} />
           <div className="mt-4 flex items-center gap-2">
@@ -638,7 +662,9 @@ function JobDrawer({
 
 function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void }) {
   const postJob = useJobBoard((state) => state.postJob);
-  const [brief, setBrief] = useState("");
+  const [problem, setProblem] = useState("");
+  const [work, setWork] = useState("");
+  const [done, setDone] = useState("");
   const [bounty, setBounty] = useState("25000");
   const [unit, setUnit] = useState<"sats" | "usd">("sats");
   const [length, setLength] = useState("");
@@ -673,8 +699,16 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
     if (shotBusy || busy) return;
     const raw = Number(bounty);
     const amount = unit === "usd" ? satsFromUsd(raw) : Math.round(raw);
-    if (brief.trim().length < 8) {
-      setError("Say what the pass actually is.");
+    if (problem.trim().length < 8) {
+      setError("Say what the problem is.");
+      return;
+    }
+    if (work.trim().length < 8) {
+      setError("Say what needs to be done.");
+      return;
+    }
+    if (done.trim().length < 8) {
+      setError("Say what done looks like.");
       return;
     }
     if (!Number.isFinite(raw) || raw <= 0 || !Number.isFinite(amount) || amount < 1000 || amount > 500000) {
@@ -695,7 +729,9 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
       return;
     }
     postJob(actor, {
-      brief,
+      problem,
+      work,
+      done,
       bountySats: amount,
       length,
       turnaround,
@@ -718,17 +754,41 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
           </button>
         </div>
         <p className="mt-2 text-sm text-muted">
-          One bounty for one piece of the production, then it's done. People message you unless their username is on the list.
+          Say the problem, the work, and what done looks like. People message you unless their username is on the list.
         </p>
         <div className="mt-4">
-          <FieldLabel htmlFor="job-brief">What you need</FieldLabel>
+          <FieldLabel htmlFor="job-problem">The problem</FieldLabel>
           <textarea
-            id="job-brief"
-            value={brief}
-            onChange={(event) => setBrief(event.target.value)}
-            rows={4}
-            maxLength={280}
-            placeholder="need a melody over these 8 bars"
+            id="job-problem"
+            value={problem}
+            onChange={(event) => setProblem(event.target.value)}
+            rows={3}
+            maxLength={400}
+            placeholder="The autotune on a 4 bar section of my song is off."
+            className={fieldClass}
+          />
+        </div>
+        <div className="mt-3">
+          <FieldLabel htmlFor="job-work">What needs to be done</FieldLabel>
+          <textarea
+            id="job-work"
+            value={work}
+            onChange={(event) => setWork(event.target.value)}
+            rows={3}
+            maxLength={400}
+            placeholder="I included the beat and the vocal. Fix the autotune on the vocal file: correct key, nice tone."
+            className={fieldClass}
+          />
+        </div>
+        <div className="mt-3">
+          <FieldLabel htmlFor="job-done">Done when</FieldLabel>
+          <textarea
+            id="job-done"
+            value={done}
+            onChange={(event) => setDone(event.target.value)}
+            rows={3}
+            maxLength={400}
+            placeholder="Send back an updated vocal I can drop in place of that original 4 bar section."
             className={fieldClass}
           />
         </div>
@@ -952,7 +1012,7 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
       if (job.status !== "open") return false;
       if (filter === "auto" && !onAutoList(job, actor.name)) return false;
       if (!needle) return true;
-      const blob = [job.brief, job.posterName, job.tags.join(" "), String(job.bountySats)].join(" ").toLowerCase();
+      const blob = [job.problem, job.work, job.done, job.brief, job.posterName, job.tags.join(" "), String(job.bountySats)].join(" ").toLowerCase();
       return blob.includes(needle);
     });
   }, [jobs, filter, query, actor.name]);

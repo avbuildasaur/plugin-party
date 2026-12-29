@@ -59,6 +59,28 @@ function cleanHear(hear: JobHear | null | undefined): JobHear | undefined {
   return undefined;
 }
 
+function packJobBrief(job: { brief: string; problem?: string; work?: string; done?: string }): string {
+  const problem = (job.problem || job.brief).trim();
+  const work = job.work?.trim() ?? "";
+  const done = job.done?.trim() ?? "";
+  if (!work && !done) return problem;
+  return JSON.stringify({ v: 1, problem, work, done });
+}
+
+function readJobBrief(brief: string): { problem: string; work: string; done: string } {
+  if (brief.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(brief) as { v?: number; problem?: string; work?: string; done?: string };
+      if (parsed.v === 1 && typeof parsed.problem === "string") {
+        return { problem: parsed.problem, work: parsed.work ?? "", done: parsed.done ?? "" };
+      }
+    } catch {
+      // A plain brief from before jobs had three parts.
+    }
+  }
+  return { problem: brief, work: "", done: "" };
+}
+
 function stamp(value: string): number {
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : Date.now();
@@ -73,7 +95,7 @@ export function jobRow(job: BoardJob) {
     id: job.id,
     poster_id: job.posterId,
     poster_name: job.posterName,
-    brief: job.brief,
+    brief: packJobBrief(job),
     bounty_sats: job.bountySats,
     length: job.length,
     turnaround: job.turnaround,
@@ -93,11 +115,15 @@ export function jobRow(job: BoardJob) {
 }
 
 function fromJob(row: JobRow): BoardJob {
+  const ask = readJobBrief(row.brief);
   return {
     id: row.id,
     posterId: row.poster_id,
     posterName: row.poster_name,
-    brief: row.brief,
+    brief: ask.problem,
+    problem: ask.problem,
+    work: ask.work,
+    done: ask.done,
     bountySats: row.bounty_sats,
     length: row.length,
     turnaround: row.turnaround,

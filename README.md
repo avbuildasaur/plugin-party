@@ -2,73 +2,81 @@
 
 **Live:** [https://pluginparty.grok.me/](https://pluginparty.grok.me/)
 
-**The Producer's Town Hall.**
+## The Producer's Town Hall
 
 A gathering place for producers, beatmakers, engineers, and curators to earn, learn, and discover while contributing to the growth of their peers.
 
-The job board is the town hall's marketplace. One piece of a song, a fixed bounty, paid straight to the person who did the work. A mix, a master, vocals, a beat, a melody, or any other pass. Plugin Party never holds the money.
+The picture is a town hall, not a feed product and not a bank. The square is the feed: plugins, process, what people are listening to, and how they show up. The board on the wall is the job board: one piece of a song, a fixed bounty, paid to the person who did the work. Plugin Party never holds the money. Tips are a third thing, separate from a bounty. Someone likes your taste or your fix, and they can show it without hiring you.
 
-The feed is the room. Stand in the center and people-watch until you see or hear something intriguing. Plugins, process, what people are listening to, and how they show up. Notes, guides, clips, sounds, rankings, and a song of the day all land there.
+## The gap it is for
 
-Tips are separate from a bounty. Every account can open a bitcoin wallet in the browser, or list another way to get paid.
+Producers already help each other. The help is stuck in Discord threads, DMs, and "send me the stems." A 4-bar vocal that needs the autotune fixed is a real job. It is not a contract, an invoice, or a bank transfer. The person who can do it is often in another country, and the amount is too small for the machinery built for studios.
 
-## How it works
+Plugin Party is the room where that ask can sit in public. You can read the feed, the job board, and the plugin catalog without an account. When you want to post, take a job, or gas something up, you sign in and pick a username. That name is your profile.
 
-A new visit opens the feed. No account yet. The feed, the job board, and the plugin catalog can all be read without signing in.
+A job has to say three things: the problem, the work, and what done looks like. Example: the autotune on four bars is off; here are the beat and the vocal, fix the key and the tone; send back a vocal that drops in place of that section. Open jobs are the only ones on the board. If your username is on a job's list, you can take it immediately. Otherwise you message, and the poster accepts or declines. There is no application form. A job can carry a sound, a SoundCloud, Bandcamp, or Audius link, or an upload up to 42 MB, plus an optional screenshot.
 
-Sign in when you want to post, take a job, or gas something up. Discord, an email magic link, or a Solana wallet. None of them ask for a password. If you don't have a username yet, you pick one before anything else. That name is your profile.
+The rest of the hall is how people learn each other. Notes, guides, clips, and sounds on the plugins you use. A ranking. A song of the day, once, from those same three services or an upload. Gas marks the work: 5 for a job or a song of the day, 3 for a guide, 1 for a note, clip, sound, or ranking. You cannot gas your own post from the flame. Top Contributors is the top 10. Early Adopters is the first 10 accounts. A streak day is a day you post a job, take one, finish one, share a song, or post on a plugin.
 
-Sign in from a page and you come back to that page. A first sign-in with nowhere to return to opens Start. Pick plugins you already use, then you can leave a short note on one. Both steps can be skipped. The first plugin in a category lands at #1. Another in that same category waits until you rank it.
-
-The job board lists open jobs only. Auto-accept shows the open jobs that list your username. Those you can take immediately. Every other job starts with a message. The poster accepts or declines. There is no application form. A job can include a sound so people can hear the part: a SoundCloud, Bandcamp, or Audius link, or an upload up to 42 MB. A screenshot is optional.
-
-Song of the day is once a day, from the feed. Same three links, or an upload up to 42 MB. It lands on the feed and counts toward a streak.
-
-Tips are separate from a bounty. On your profile, set up the bitcoin wallet, or list Venmo, Cash App, or any other link. Sign in with Solana and that wallet is listed too. The method you put first is the QR people see.
-
-Gas marks the work. A job or a song of the day is 5 points. A guide is 3. A note, clip, sound, or ranking is 1. You can't gas up your own post from the flame. Top Contributors is the top 10. Early Adopters is the first 10 accounts. A streak day is any day you post a job, take one, finish one, share a song, or post on a plugin.
-
-## Job board
-
-The town hall's marketplace. For a quick turnaround on something specific. Hand off a piece of your project to an expert in your circle to get help on critical components of your song.
-
-Open a card to message the poster. Attach a sound if they need to hear the loop. A screenshot is optional. Usernames on that job's auto-accept list can take it immediately.
+That is the address to the gap. The ask is specific, the price is fixed, the payment does not route through Plugin Party, and the catalog of plugins is how you find who actually works the way you do.
 
 ![A fixed bounty for specific help on a song.](public/job-board.jpg)
 
-## Feed
+## How it is built
 
-Stand in the center of the town hall and people-watch until you see or hear something intriguing.
+The app was written with Cursor and Grok cloud agents, in this repo, against a running preview. The agents are the implementation loop: product decisions stay in the conversation, and the code, the copy, and the deployable app are edited in place. That is why a town-hall pass and a wallet pass can land in the same week without a separate engineering queue.
 
-## Tips
+The client is React 19, TypeScript, and Vite, styled with Tailwind CSS 4. TanStack Router and TanStack Start own the routes. Zustand holds the session the screen is looking at. Lucide is the icon set. `qrcode` draws the tip code. None of these are there for a stack diagram. They are there so a dense, sharp interface can ship as a static app on port `8080` and still feel like one room.
 
-On your profile, **Setup Wallet** opens the bitcoin wallet in place. You pick a password and write down the seed. It is shown once. Plugin Party never stores the seed, never holds the keys, and cannot recover the wallet. People who tip you see a QR and the address.
+### Sign-in
 
-Skip the wallet if you'd rather use something else. The same section takes Venmo, Cash App, or any other link, handle, or address. Sign in with Solana and that wallet is listed too.
+Three doors, all through Supabase Auth, none of them a password.
 
-## For builders
+Discord is the default social door. Most of this community already lives there. On a phone, sign-in opens the Discord app when it is installed and uses the account already signed in. Scopes are `identify` and `email`.
 
-React, TypeScript, Vite, Tailwind, TanStack Router and Start, Zustand, Supabase. Port `8080`.
+A Solana wallet is the wallet a producer is most likely to already have. Sign-in is a message signature. No email, no new password, a small footprint, and the same address can receive SOL tips. That is the privacy-preserving door: you show a key, not a dossier.
 
-`/` redirects to `/feed`. Nav is Job Board, Feed, Plugins (`/browse`), Top Contributors, Early Adopters, About. The avatar menu is My Profile, My Plugins, My Friends, My Streak. No hamburger. Guests can read the job board. Posting, accepting, and messaging ask for sign-in.
+An email magic link is the door for everyone else. It confirms a persistent pseudonymous identity without a password. You can leave and come back as the same person.
 
-Profile `bio` also stores `[joined:]`, `[wave:]`, `[waveoff]`, and `[pays:]` (`src/lib/payouts.ts`). Songs are notes on the sentinel plugin `song-of-the-day`. Job and song gas use vote prefixes `jobpost:`, `jobaccept:`, and `sotd:` so the schema stays put. Job chat audio is IndexedDB, 30 MB cap.
+Supabase is the reason those three can share one account table. Discord is OAuth, the magic link is an email OTP, and the Solana wallet is `signInWithWeb3`. The same project stores the hall: profiles, the plugin catalog, rankings, notes, guides, clips, sounds, jobs, threads, and messages. Storage buckets hold uploaded sounds and clips. The profile `bio` also carries the marks the client understands, `[joined:]`, `[wave:]`, `[waveoff]`, and `[pays:]`, so tips and payout links did not need a new table. Songs of the day are notes on a sentinel plugin. Job and song gas reuse the votes table with `jobpost:`, `jobaccept:`, and `sotd:` prefixes. Job-chat audio stays in IndexedDB, capped at 30 MB, because it is a file between two people, not a public post.
+
+An Ethereum sign-in function exists in `src/lib/supabase-auth.ts` and is not on the sign-in screen yet. See below.
 
 ### Wavelength
 
-Tips in bitcoin use the [Wavelength SDK](https://wavelength.lightning.engineering/introduction/what-is-wavelength-sdk/) (`@lightninglabs/wavelength-web`, `@lightninglabs/wavelength-react`, `@lightninglabs/wavelength-core`, all 0.2.1). The wallet is created in the browser. The server only stores the receive address.
+Tips in bitcoin use the [Wavelength SDK](https://wavelength.lightning.engineering/introduction/what-is-wavelength-sdk/) from Lightning Labs (`@lightninglabs/wavelength-web`, `@lightninglabs/wavelength-react`, `@lightninglabs/wavelength-core`, all 0.2.1). The purpose is a place to hold borderless, permissionless tips with almost no setup. The producer does not open a channel, buy inbound liquidity, or run a node. The wallet is created in the browser. They pick a password, the seed is shown once, and they write it down. Plugin Party never stores the seed, never holds the keys, and cannot recover the wallet. The server stores only the receive address, as `[wave:<address>]` in the profile bio. Turning bitcoin off writes `[waveoff]`. The address hides. The wallet stays on the device.
 
-`src/components/wave-setup.tsx` builds one engine with `createWebWalletEngine` and `defaultConfig("signet")`, then `autoStart: true`. `WavelengthProvider` wraps the form. `useWalletCreate` makes the wallet from a password and returns the seed once. `useWalletUnlock` opens a wallet already on this browser. `useWalletDeposit` returns the address that gets saved.
+`src/components/wave-setup.tsx` builds one engine with `createWebWalletEngine` and `defaultConfig("signet")`, then `autoStart: true`. `WavelengthProvider` wraps the form. `useWalletCreate` makes the wallet. `useWalletUnlock` opens one already on this browser. `useWalletDeposit` returns the address people tip. Today this is Bitcoin signet, the test network. It is not money anyone can spend.
 
-That address is written into the profile bio as `[wave:<address>]` by `saveWaveTip`. Turning bitcoin off writes `[waveoff]`. The address is hidden. The wallet is not deleted. Keys and the seed never go to Supabase.
+The address from `deposit()` is a boarding address, a normal-looking bech32 bitcoin address (`tb1…` on signet, `bc1…` on mainnet). The tipper sends on-chain bitcoin on that same network. They are not paying a Lightning invoice, and the send is not Lightning at the moment it is broadcast. The Ark operator sweeps that output into a VTXO on the next round. That balance is what this wallet actually holds. Spending it as Lightning is an atomic swap from Ark to Lightning. Spending it as ordinary bitcoin again is a separate exit: a cooperative leave, the normal path, pays an on-chain address you choose in about one round, or a unilateral exit, which still works if the operator is gone and costs more time and fees. The address on the profile is not a balance another wallet can spend. Treating it like a cold-wallet receive address, or sending mainnet bitcoin to a signet `tb1` address, is how those coins get lost.
 
-The engine needs `SharedArrayBuffer`, so the document has to be cross-origin isolated. COOP `same-origin` and COEP `credentialless` are set only for `/receive-tips`, a profile loaded with `?wallet=1`, and `/wavewalletdk/` (`vite.config.ts`, `server/middleware/wave-isolation.ts`). The rest of the app stays open so SoundCloud, Bandcamp, and Audius embeds are not blocked. **Setup Wallet** reloads the profile once with `?wallet=1` when isolation is off, then renders the form under the button. Closing it loads the profile again without that query. While the page is isolated, nav links are full page loads so the next page drops the headers.
+The engine needs `SharedArrayBuffer`, so those pages are cross-origin isolated. COOP `same-origin` and COEP `credentialless` apply only to `/receive-tips`, a profile opened with `?wallet=1`, and `/wavewalletdk/`. The rest of the app stays open so SoundCloud, Bandcamp, and Audius embeds are not blocked. **Setup Wallet** reloads the profile once with `?wallet=1` when isolation is off, then draws the form under the button. While the page is isolated, nav links are full page loads so the next page drops the headers.
 
-The wasm runtime is not in git. The uncompressed build is about 128 MB, over GitHub's file limit. `scripts/fetch-wave-assets.mjs` downloads [Wavelength v0.2.1](https://github.com/lightninglabs/wavelength/releases/download/v0.2.1/Wavewalletdk.wasm.tar.gz) into `public/wavewalletdk/v0.2.1/` and copies `wavewalletdk-worker.js` out of the npm package. `npm run dev` and `npm run build` run that script. `npm run wave:fetch` runs it alone. `WAVE_FORCE=1` re-downloads. The worker loads `wavewalletdk.wasm.gz` from that folder. This is Bitcoin signet, Wavelength's test network, not mainnet.
+The wasm runtime is not in git. The uncompressed build is about 128 MB, over GitHub's file limit. `scripts/fetch-wave-assets.mjs` downloads [Wavelength v0.2.1](https://github.com/lightninglabs/wavelength/releases/download/v0.2.1/Wavewalletdk.wasm.tar.gz) into `public/wavewalletdk/v0.2.1/` and copies the worker out of the npm package. `npm run dev` and `npm run build` run that script.
+
+Someone who does not want bitcoin lists Venmo, Cash App, or any other link. The method they put first is the QR. Sign in with Solana and that address is listed too. `@solana/web3.js` sends the SOL. The QR is the same component either way: scan it, or open the link.
+
+## What has to happen next
+
+The hall is real and the money is not. Signet proves the wallet can exist in the browser. It does not pay a producer. At this stage the work is one loop that a stranger can finish with money that spends, then the smallest number of people who will run that loop in public. More pages, more points, and more feeds are how a project avoids its actual risk.
+
+**Mainnet Lightning first.** Wavelength is already a Lightning wallet. The signet config is the dress rehearsal. Mainnet is `defaultConfig("mainnet", { allowMainnet: true })`, and Lightning Labs shipped that path in October 2026. Do not build a second bitcoin stack to "get to mainnet." Flip this wallet, with the seed warning already in the product, and keep the caps in view: a mainnet Wavelength account currently holds up to 300,000 sats, and a single VTXO up to 50,000. The job board allows a bounty up to 500,000 sats. Tips and small bounties fit. A large bounty does not, and should not pretend to. Ship real tips and small paid jobs on Lightning now. Leave the oversized bounty on the poster's other payout link until the cap covers it, or lower the ceiling so the number on the card is a number the wallet can actually receive.
+
+**On-chain bitcoin after that, not instead of it.** A Lightning tip of a few thousand sats is the product. An on-chain transaction is the wrong rail for it: the fee can exceed the tip, and the wait is an insult to a 4-bar fix. On-chain still belongs, as a second door, for someone paying from an exchange or a hardware wallet who will never open Lightning. The boarding address above is not that door. Coins sent there are swept into the wallet. A plain receive address would be one the sender can pay and the receiver can spend in any bitcoin wallet, with no sweep and no exit. It is not the default, and it is not a reason to delay mainnet Lightning.
+
+**Payment that settles when the work is done.** "Mark as sent" and "mark as received" are a handshake between friends. They will not hold up a stranger. Plugin Party should still not custody the bounty. That is the point of the hall. The assurance is a Lightning hold: the poster funds a payment that sits until they confirm the file matches the job's "done when," then it settles to the worker. If they never confirm, it expires back. The spec is already on the job. The missing piece is binding the money to that spec. More checkboxes will not do it.
+
+**Taking a job should be shorter than explaining it.** Today a job is a message thread, an accept, a chat, a file, and two payment marks. For a vocal fix that is too much state. The motion should be take, deliver the file the "done when" named, and confirm. Auto-accept stays for usernames the poster already trusts. Everyone else still needs a yes before they start, but the yes should not be a second product. Chat remains for the case where the file is wrong, not as the application form.
+
+**Put Ethereum on the sign-in screen.** `signInWithEthereum` is already implemented against Supabase Web3 and is not shown next to Discord, Solana, and email. Ship it. A lot of producers who never installed a Solana wallet do have an Ethereum wallet from sample packs and NFTs. Same idea as Solana: a signature, no password, no new identity. It is a door, not a strategy. Do it in the same breath as mainnet, not as a quarter of work.
+
+**Then go get ten people, not an audience.** Early Adopters is already capped at ten. Fill those ten with producers who will post a real job, not with accounts. The distribution channel is Discord, because that is where "who can tune this" is already being asked. The move is to be the link under that message in a handful of servers, and to close the jobs in public so the hall is obviously alive. Song of the day, rankings, and gas are how those people stay. They are not how the first ten arrive. Do not buy ads. Do not start a content studio. A paid, finished, public job is the only asset that markets this. Social reach after that is the servers those ten already moderate, then the collaborators they would have DMed anyway.
+
+## Run it
 
 ```bash
 npm install
 npm run dev
 ```
 
-`npm run typecheck` and `npm test`. Sign-in needs Supabase. There is no local test user.
+`npm run typecheck` and `npm test`. Sign-in needs Supabase. There is no local test user. `/` redirects to `/feed`. Nav is Job Board, Feed, Plugins (`/browse`), Top Contributors, Early Adopters, About. The avatar menu is My Profile, My Plugins, My Friends, My Streak.

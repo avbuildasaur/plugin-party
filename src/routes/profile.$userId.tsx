@@ -230,7 +230,7 @@ function ProfilePage() {
                         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">
                           {job.status === "filled" ? "Filled" : "Open"}
                         </p>
-                        <p className="mt-1 line-clamp-3 text-sm leading-relaxed">{job.brief}</p>
+                        <p className="mt-1 line-clamp-3 text-sm leading-relaxed">{job.problem || job.brief}</p>
                         <p className="mt-2 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</p>
                       </Link>
                     </li>
@@ -248,7 +248,7 @@ function ProfilePage() {
                     <li key={job.id}>
                       <Link to="/jobs" className="block min-w-0 border-2 border-line bg-surface px-4 py-3 hover:border-tan">
                         <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">For {job.posterName}</p>
-                        <p className="mt-1 line-clamp-3 text-sm leading-relaxed">{job.brief}</p>
+                        <p className="mt-1 line-clamp-3 text-sm leading-relaxed">{job.problem || job.brief}</p>
                         <p className="mt-2 text-sm font-semibold tabular-nums text-lime">{formatBounty(job.bountySats)}</p>
                       </Link>
                     </li>

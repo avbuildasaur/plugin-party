@@ -7,7 +7,7 @@ import { Avatar, cn } from "@/components/ui";
 import { formatStamp } from "@/lib/social";
 import { useParty } from "@/lib/store";
 import { formatBounty, useJobBoard, type BoardJob } from "@/lib/job-board";
-import { JobSound } from "@/components/job-board";
+import { JobAsk, JobSound } from "@/components/job-board";
 import type { SongDay } from "@/lib/song-day";
 import { supabase } from "@/lib/supabase";
 import { isMockAccount } from "@/lib/mock-accounts";
@@ -331,8 +331,8 @@ function FeedPage() {
                             {formatBounty(item.job.bountySats)}
                           </Link>
                         </p>
-                        <Link to="/jobs" className="mt-1 block">
-                          <p className="line-clamp-3 text-sm leading-relaxed">{item.job.brief}</p>
+                        <Link to="/jobs" className="mt-3 block">
+                          <JobAsk job={item.job} />
                           <p className="mt-2 text-xs text-muted">
                             {formatStamp(item.timestamp)}
                             {item.job.status === "filled" && item.job.assigneeName ? ` · filled by ${item.job.assigneeName}` : ""}

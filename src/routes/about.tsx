@@ -57,16 +57,22 @@ function AboutPage() {
           <h2 className="font-display text-2xl font-bold">Tips</h2>
           <p className="mt-3 text-sm leading-relaxed text-muted">
             By default, every account is allotted its own bitcoin wallet for tips, if you choose to use it. The wallet
-            is created in your browser with the Wavelength SDK, on Lightning, using Bitcoin signet. You pick a password
-            and write down the seed. It is shown once. Plugin Party never stores the seed, never holds the keys, and
-            cannot recover the wallet. People who tip you see a QR code and that address.
+            is created in your browser with the Wavelength SDK, on Lightning, using Bitcoin mainnet. You pick a password
+            and write down the seed. It is shown once, and you have to enter three of the words before an address is
+            published. Plugin Party never stores the seed, never holds the keys, and cannot recover the wallet. People
+            who tip you see a QR code and that address.
           </p>
           <p className="mt-3 text-sm leading-relaxed text-muted">
             If you'd rather use something else, skip the wallet. The same Tips section takes a Venmo, Cash App,
             Lightning address, or any other link, handle, or address. Mark one method first. That is the one people see.
           </p>
           <p className="mt-3 text-sm leading-relaxed text-muted">
-            The bitcoin address on a profile looks like a normal one. A tip is bitcoin sent to that address. It does not stay there the way it would in a normal wallet. It is swept into their Plugin Party wallet, and they spend it from that wallet as Lightning. If they want ordinary bitcoin in a normal wallet again, they move it out to an address they choose. They cannot spend it by passing that same address around. Right now the wallet is on a practice network. Real bitcoin sent there is on the wrong network.
+            The bitcoin address on a profile looks like a normal one, and it starts with bc1. A tip is real mainnet
+            bitcoin sent to that address. The sender pays the miner fee. The coins do not stay there the way they would
+            in a normal wallet. They are swept into the Plugin Party wallet, and the producer spends them from that
+            wallet as Lightning, or moves them out to a normal bitcoin address. They cannot spend them by passing that
+            same address around. One payment can be at most 50,000 sats. The wallet holds at most 300,000 sats. A
+            larger send can fail to arrive. Spending has its own fee, and it is shown before the producer confirms.
           </p>
         </section>
 

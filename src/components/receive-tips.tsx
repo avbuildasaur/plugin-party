@@ -4,6 +4,7 @@ import { FieldLabel, GhostButton, PrimaryButton, TextInput } from "@/components/
 import { payTargets, payoutDestination } from "@/lib/payouts";
 import { savePayouts } from "@/lib/remote";
 import { isSolanaAddress, solanaAddressFromAccount } from "@/lib/solana";
+import { isMainnetBoardingAddress } from "@/lib/bitcoin-address";
 import { signInMethodLabel } from "@/lib/account-name";
 import { useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
@@ -162,6 +163,7 @@ export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean })
               <li key={item.id} className="text-sm leading-relaxed">
                 <span className="font-semibold">{item.name}</span>
                 <span className="mt-0.5 block break-all text-muted">{item.display}</span>
+                {item.id === "bitcoin" ? <span className="mt-0.5 block text-muted">{item.note}</span> : null}
               </li>
             ))}
           </ul>
@@ -184,9 +186,16 @@ export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean })
         <div className="mt-5 border-t-2 border-line pt-4">
           <h3 className="font-display text-xl font-bold">Your personal bitcoin wallet</h3>
           {walletReady ? (
-            <button type="button" onClick={openWallet} className="mt-2 text-sm font-semibold text-lime">
-              Sign in to your wallet
-            </button>
+            <>
+              <button type="button" onClick={openWallet} className="mt-2 text-sm font-semibold text-lime">
+                Sign in to your wallet
+              </button>
+              {address && !isMainnetBoardingAddress(address) ? (
+                <p className="mt-2 max-w-xl text-sm leading-relaxed text-tan">
+                  The address saved on this profile is not mainnet bitcoin, so it is hidden. Nobody can send real bitcoin to it from here. Open the wallet and publish a new receive address.
+                </p>
+              ) : null}
+            </>
           ) : (
             <>
               <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">

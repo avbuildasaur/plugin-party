@@ -1,4 +1,5 @@
 import type { PayoutKind, PayoutMethod } from "./types";
+import { MAINNET_ACCOUNT_CAP_SAT, MAINNET_VTXO_CAP_SAT, isMainnetBoardingAddress } from "./bitcoin-address";
 import { isSolanaAddress } from "./solana";
 
 export interface PayableProfile {
@@ -62,13 +63,13 @@ export function payTargets(person: PayableProfile | null | undefined): { preferr
   if (!person) return { preferred: null, others: [] };
   const all: PayTarget[] = [];
   const address = person.tipAddress?.trim() ?? "";
-  if (person.tippingEnabled && address) {
+  if (person.tippingEnabled && isMainnetBoardingAddress(address)) {
     all.push({
       id: "bitcoin",
       name: "Bitcoin",
       href: address,
       display: address,
-      note: "Bitcoin address. Scan it with a wallet, or copy it.",
+      note: `Mainnet bitcoin. Send on-chain to this address, at most ${MAINNET_VTXO_CAP_SAT.toLocaleString("en-US")} sats at a time. This wallet holds at most ${MAINNET_ACCOUNT_CAP_SAT.toLocaleString("en-US")} sats. A larger send can fail to arrive. You pay the miner fee. This is not a Lightning invoice.`,
     });
   }
   for (const method of person.payouts ?? []) {

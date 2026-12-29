@@ -2,6 +2,7 @@ import { isMockAccount } from "./mock-accounts";
 import { CATALOG } from "./catalog";
 import { usableName } from "./account-name";
 import { isSolanaAddress } from "./solana";
+import { isMainnetBoardingAddress } from "./bitcoin-address";
 import { supabase } from "./supabase";
 import { decodePays, encodePays } from "./payouts";
 import { localDay } from "./social";
@@ -466,7 +467,7 @@ export async function saveProfileDetails(
 }
 
 export async function saveWaveTip(userId: string, address: string, enabled: boolean): Promise<string | null> {
-  if (!isAccountId(userId) || !/^[a-zA-Z0-9]+$/.test(address)) return "That receive address is not usable.";
+  if (!isAccountId(userId) || !isMainnetBoardingAddress(address)) return "That receive address is not a mainnet bitcoin address.";
   const { data: sessionData } = await supabase.auth.getSession();
   if (!sessionData.session || sessionData.session.user.id !== userId) return "Sign in again.";
   const existing = await supabase.from("profiles").select("bio").eq("id", userId).maybeSingle();

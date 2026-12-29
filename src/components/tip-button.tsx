@@ -56,6 +56,7 @@ export function TipButton({ userId }: { userId: string }) {
                         <li key={item.id} className="text-sm leading-relaxed">
                           <span className="font-semibold">{item.name}</span>
                           <span className="mt-0.5 block break-all text-muted">{item.display}</span>
+                          {item.id === "bitcoin" ? <span className="mt-0.5 block text-muted">{item.note}</span> : null}
                         </li>
                       ))}
                     </ul>

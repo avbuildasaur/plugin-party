@@ -50,9 +50,9 @@ revoke all on table public.job_threads from anon, authenticated;
 revoke all on table public.job_messages from anon, authenticated;
 
 grant select on public.jobs, public.job_threads, public.job_messages to anon, authenticated;
-grant insert, update on public.jobs to authenticated;
-grant insert, update on public.job_threads to authenticated;
-grant insert on public.job_messages to authenticated;
+grant insert, update, delete on public.jobs to authenticated;
+grant insert, update, delete on public.job_threads to authenticated;
+grant insert, delete on public.job_messages to authenticated;
 
 drop policy if exists jobs_read on public.jobs;
 drop policy if exists jobs_insert on public.jobs;
@@ -62,6 +62,22 @@ create policy jobs_insert on public.jobs for insert with check (auth.uid() = pos
 create policy jobs_update on public.jobs for update
   using (auth.uid() = poster_id or auth.uid() = assignee_id or status = 'open')
   with check (auth.uid() = poster_id or auth.uid() = assignee_id);
+
+drop policy if exists jobs_delete on public.jobs;
+drop policy if exists job_threads_delete on public.job_threads;
+drop policy if exists job_messages_delete on public.job_messages;
+create policy jobs_delete on public.jobs for delete using (auth.uid() = poster_id);
+create policy job_threads_delete on public.job_threads for delete
+  using (exists (select 1 from public.jobs where jobs.id = job_id and jobs.poster_id = auth.uid()));
+create policy job_messages_delete on public.job_messages for delete
+  using (
+    exists (
+      select 1
+      from public.job_threads
+      join public.jobs on jobs.id = job_threads.job_id
+      where job_threads.id = thread_id and jobs.poster_id = auth.uid()
+    )
+  );
 
 drop policy if exists job_threads_read on public.job_threads;
 drop policy if exists job_threads_insert on public.job_threads;
@@ -82,3 +98,37 @@ drop policy if exists job_messages_read on public.job_messages;
 drop policy if exists job_messages_insert on public.job_messages;
 create policy job_messages_read on public.job_messages for select using (true);
 create policy job_messages_insert on public.job_messages for insert with check (auth.uid() = author_id);
+
+-- Private project files. The sound stays public. The zip does not.
+insert into storage.buckets (id, name, public)
+values ('job-files', 'job-files', false)
+on conflict (id) do update set public = false;
+
+drop policy if exists job_files_insert on storage.objects;
+drop policy if exists job_files_select on storage.objects;
+drop policy if exists job_files_delete on storage.objects;
+create policy job_files_insert on storage.objects for insert
+  with check (
+    bucket_id = 'job-files'
+    and auth.uid()::text = (storage.foldername(name))[1]
+  );
+create policy job_files_select on storage.objects for select
+  using (
+    bucket_id = 'job-files'
+    and (
+      auth.uid()::text = (storage.foldername(name))[1]
+      or exists (
+        select 1
+        from public.jobs
+        join public.job_threads on job_threads.job_id = jobs.id
+        where job_threads.worker_id = auth.uid()
+          and job_threads.status = 'accepted'
+          and position(storage.objects.name in jobs.brief) > 0
+      )
+    )
+  );
+create policy job_files_delete on storage.objects for delete
+  using (
+    bucket_id = 'job-files'
+    and auth.uid()::text = (storage.foldername(name))[1]
+  );

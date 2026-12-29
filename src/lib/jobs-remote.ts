@@ -1,4 +1,4 @@
-import type { BoardJob, BoardMessage, BoardThread, JobHear } from "@/lib/job-board";
+import type { BoardJob, BoardMessage, BoardThread, JobHear, JobPack } from "@/lib/job-board";
 import { isAccountId } from "@/lib/remote";
 import { supabase } from "@/lib/supabase";
 
@@ -41,6 +41,14 @@ interface MessageRow {
   created_at: string;
 }
 
+function cleanStoredPack(files: JobPack | null | undefined): JobPack | undefined {
+  if (!files) return undefined;
+  const name = files.name?.trim().slice(0, 80) ?? "";
+  const path = files.path?.trim() ?? "";
+  if (!name || !/^[^/]+\/[^/]+\.zip$/.test(path)) return undefined;
+  return { name, path };
+}
+
 function cleanHear(hear: JobHear | null | undefined): JobHear | undefined {
   if (!hear) return undefined;
   const title = hear.title?.trim().slice(0, 80) || "Sound";
@@ -59,20 +67,27 @@ function cleanHear(hear: JobHear | null | undefined): JobHear | undefined {
   return undefined;
 }
 
-function packJobBrief(job: { brief: string; problem?: string; work?: string; done?: string }): string {
+function packJobBrief(job: { brief: string; problem?: string; work?: string; done?: string; files?: JobPack; deleted?: boolean }): string {
   const problem = (job.problem || job.brief).trim();
   const work = job.work?.trim() ?? "";
   const done = job.done?.trim() ?? "";
-  if (!work && !done) return problem;
-  return JSON.stringify({ v: 1, problem, work, done });
+  const files = cleanStoredPack(job.files);
+  if (!work && !done && !files && !job.deleted) return problem;
+  return JSON.stringify({ v: 1, problem, work, done, files, deleted: job.deleted || undefined });
 }
 
-function readJobBrief(brief: string): { problem: string; work: string; done: string } {
+function readJobBrief(brief: string): { problem: string; work: string; done: string; files?: JobPack; deleted?: boolean } {
   if (brief.startsWith("{")) {
     try {
-      const parsed = JSON.parse(brief) as { v?: number; problem?: string; work?: string; done?: string };
+      const parsed = JSON.parse(brief) as { v?: number; problem?: string; work?: string; done?: string; files?: JobPack; deleted?: boolean };
       if (parsed.v === 1 && typeof parsed.problem === "string") {
-        return { problem: parsed.problem, work: parsed.work ?? "", done: parsed.done ?? "" };
+        return {
+          problem: parsed.problem,
+          work: parsed.work ?? "",
+          done: parsed.done ?? "",
+          files: cleanStoredPack(parsed.files),
+          deleted: parsed.deleted === true,
+        };
       }
     } catch {
       // A plain brief from before jobs had three parts.
@@ -130,6 +145,7 @@ function fromJob(row: JobRow): BoardJob {
     tags: row.tags ?? [],
     image: row.image ?? undefined,
     hear: cleanHear(row.hear),
+    files: ask.files,
     autoAccept: row.auto_accept,
     autoAcceptNames: row.auto_accept_names ?? [],
     status: row.status,
@@ -138,6 +154,7 @@ function fromJob(row: JobRow): BoardJob {
     workerAddress: row.worker_address ?? undefined,
     bountySent: row.bounty_sent,
     bountyReceived: row.bounty_received,
+    deleted: ask.deleted,
     createdAt: stamp(row.created_at),
   };
 }
@@ -176,6 +193,10 @@ export async function fetchBoard(): Promise<
       createdAt: stamp(row.created_at),
     })),
   };
+}
+
+export async function removeJob(job: BoardJob): Promise<string | null> {
+  return saveJob({ ...job, deleted: true });
 }
 
 export async function saveJob(job: BoardJob): Promise<string | null> {

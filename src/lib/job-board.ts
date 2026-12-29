@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { fetchBoard, saveJob, saveMessage, saveThread } from "./jobs-remote";
+import { fetchBoard, removeJob, saveJob, saveMessage, saveThread } from "./jobs-remote";
 import { isAccountId } from "./remote";
 import { useParty } from "./store";
 
@@ -24,6 +24,8 @@ export interface BoardJob {
   image?: string;
   /** A link or uploaded sound so people can hear the part. */
   hear?: JobHear;
+  /** Project files. The path is private until the poster approves a worker. */
+  files?: JobPack;
   autoAccept: boolean;
   autoAcceptNames: string[];
   status: JobStatus;
@@ -32,7 +34,14 @@ export interface BoardJob {
   workerAddress?: string;
   bountySent?: boolean;
   bountyReceived?: boolean;
+  /** Hidden by the poster. Kept out of the board. */
+  deleted?: boolean;
   createdAt: number;
+}
+
+export interface JobPack {
+  name: string;
+  path: string;
 }
 
 export interface JobHear {
@@ -160,6 +169,14 @@ export function formatBounty(sats: number): string {
   return `${formatSats(sats)} / ${formatUsd(sats)}`;
 }
 
+export function cleanPack(files: JobPack | undefined): JobPack | undefined {
+  if (!files) return undefined;
+  const name = files.name.trim().slice(0, 80);
+  const path = files.path.trim();
+  if (!name || !/^[^/]+\/[^/]+\.zip$/.test(path)) return undefined;
+  return { name, path };
+}
+
 function cleanHear(hear: JobHear | undefined): JobHear | undefined {
   if (!hear) return undefined;
   const title = hear.title.trim().slice(0, 80) || "Sound";
@@ -190,11 +207,12 @@ function freshBoard() {
     threads: [] as BoardThread[],
     messages: [] as BoardMessage[],
     boardName: "",
+    deletedIds: [] as string[],
   };
 }
 
 function noteError(error: string | null) {
-  if (!error) return;
+  if (!error || /Failed to fetch|TypeError|NetworkError|Load failed/i.test(error)) return;
   useJobBoard.setState({ syncError: error });
 }
 
@@ -284,6 +302,7 @@ interface JobBoardState {
   threads: BoardThread[];
   messages: BoardMessage[];
   boardName: string;
+  deletedIds: string[];
   syncError: string;
   setBoardName: (name: string) => void;
   syncBoard: () => Promise<void>;
@@ -297,9 +316,25 @@ interface JobBoardState {
     tags: string[];
     image?: string;
     hear?: JobHear;
+    files?: JobPack;
     autoAccept: boolean;
     autoAcceptNames: string[];
   }) => void;
+  updateJob: (actor: BoardActor, jobId: string, input: {
+    problem: string;
+    work: string;
+    done: string;
+    bountySats: number;
+    length: string;
+    turnaround: string;
+    tags: string[];
+    image?: string;
+    hear?: JobHear;
+    files?: JobPack;
+    autoAccept: boolean;
+    autoAcceptNames: string[];
+  }) => void;
+  deleteJob: (actor: BoardActor, jobId: string) => Promise<string | null>;
   setAccess: (jobId: string, actor: BoardActor, autoAccept: boolean, names: string[]) => void;
   sendMessage: (jobId: string, actor: BoardActor, body: string, audio?: BoardAudio) => string | null;
   reply: (threadId: string, actor: BoardActor, body: string, audio?: BoardAudio) => void;
@@ -321,11 +356,22 @@ export const useJobBoard = create<JobBoardState>()(
       syncBoard: async () => {
         const remote = await fetchBoard();
         if ("error" in remote) {
+          if (/Failed to fetch|TypeError|NetworkError|Load failed/i.test(remote.error)) {
+            if (/Failed to fetch|TypeError|NetworkError|Load failed/i.test(get().syncError)) set({ syncError: "" });
+            return;
+          }
           set({ syncError: remote.error });
           return;
         }
         const local = get();
-        const remoteJobIds = new Set(remote.jobs.map((job) => job.id));
+        const deletedIds = local.deletedIds ?? [];
+        const hidden = new Set(deletedIds);
+        const remoteVisible = remote.jobs.filter((job) => !job.deleted && !hidden.has(job.id));
+        for (const job of remote.jobs) {
+          if (hidden.has(job.id) && !job.deleted) void saveJob({ ...job, deleted: true }).then(noteError);
+        }
+        const confirmed = new Set(remote.jobs.filter((job) => job.deleted).map((job) => job.id));
+        const remoteJobIds = new Set(remoteVisible.map((job) => job.id));
         const remoteThreadIds = new Set(remote.threads.map((thread) => thread.id));
         const remoteMessageIds = new Set(remote.messages.map((message) => message.id));
         const localJobs = local.jobs.filter((job) => isAccountId(job.posterId) && !remoteJobIds.has(job.id));
@@ -339,7 +385,8 @@ export const useJobBoard = create<JobBoardState>()(
         const audioById = new Map(local.messages.filter((message) => message.audio?.src).map((message) => [message.id, message.audio]));
         set({
           syncError: "",
-          jobs: [...localJobs, ...remote.jobs].sort((a, b) => b.createdAt - a.createdAt),
+          deletedIds: deletedIds.filter((id) => !confirmed.has(id)),
+          jobs: [...localJobs, ...remoteVisible].sort((a, b) => b.createdAt - a.createdAt),
           threads: [...localThreads, ...remote.threads],
           messages: [...localMessages, ...remote.messages].map((message) =>
             message.audio?.src ? message : { ...message, audio: audioById.get(message.id) },
@@ -369,6 +416,7 @@ export const useJobBoard = create<JobBoardState>()(
               ? input.image
               : undefined,
           hear: cleanHear(input.hear),
+          files: cleanPack(input.files),
           autoAccept: input.autoAccept && input.autoAcceptNames.length > 0,
           autoAcceptNames: input.autoAcceptNames,
           status: "open",
@@ -378,6 +426,52 @@ export const useJobBoard = create<JobBoardState>()(
         pushJob(job);
         useParty.getState().awardJobGas(actor.id, `jobpost:${job.id}`);
         useParty.getState().recordStreak(actor.id);
+      },
+      updateJob: (actor, jobId, input) => {
+        const current = get().jobs.find((job) => job.id === jobId);
+        const problem = input.problem.trim();
+        const work = input.work.trim();
+        const done = input.done.trim();
+        if (!current || !ownsJob(current, actor.id)) return;
+        if (problem.length < 8 || work.length < 8 || done.length < 8 || input.bountySats < 1000) return;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(input.turnaround)) return;
+        const next: BoardJob = {
+          ...current,
+          posterName: actor.name || current.posterName,
+          brief: problem.slice(0, 400),
+          problem: problem.slice(0, 400),
+          work: work.slice(0, 400),
+          done: done.slice(0, 400),
+          bountySats: Math.min(500000, Math.round(input.bountySats)),
+          length: input.length.trim().slice(0, 32),
+          turnaround: input.turnaround,
+          tags: input.tags.slice(0, 4),
+          image:
+            input.image && input.image.startsWith("data:image/") && input.image.length <= 220000
+              ? input.image
+              : undefined,
+          hear: cleanHear(input.hear),
+          files: cleanPack(input.files),
+          autoAccept: input.autoAccept && input.autoAcceptNames.length > 0,
+          autoAcceptNames: input.autoAcceptNames,
+        };
+        set({ jobs: get().jobs.map((job) => (job.id === jobId ? next : job)) });
+        pushJob(next);
+      },
+      deleteJob: async (actor, jobId) => {
+        const current = get().jobs.find((job) => job.id === jobId);
+        if (!current || !ownsJob(current, actor.id)) return "That job is not yours.";
+        const threadIds = new Set(get().threads.filter((thread) => thread.jobId === jobId).map((thread) => thread.id));
+        set({
+          syncError: "",
+          deletedIds: [...new Set([...(get().deletedIds ?? []), jobId])],
+          jobs: get().jobs.filter((job) => job.id !== jobId),
+          threads: get().threads.filter((thread) => thread.jobId !== jobId),
+          messages: get().messages.filter((message) => !threadIds.has(message.threadId)),
+        });
+        const error = await removeJob(current);
+        if (error && !/Failed to fetch|TypeError|NetworkError|Load failed/i.test(error)) set({ syncError: error });
+        return null;
       },
       setAccess: (jobId, actor, autoAccept, names) => {
         set({

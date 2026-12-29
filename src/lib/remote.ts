@@ -124,6 +124,29 @@ export async function uploadReferenceSound(userId: string, id: string, file: Fil
   return { path };
 }
 
+const ZIP_MAX_BYTES = 50 * 1024 * 1024;
+
+/** Project files for a job. The bucket is private. Only the poster and an approved worker can open it. */
+export async function uploadJobZip(userId: string, file: File): Promise<{ path: string } | { error: string }> {
+  if (!isAccountId(userId)) return { error: "Sign in again." };
+  if (file.size > ZIP_MAX_BYTES) return { error: "That zip is over 50 MB." };
+  const zip = file.name.toLowerCase().endsWith(".zip") || file.type === "application/zip" || file.type === "application/x-zip-compressed";
+  if (!zip) return { error: "Upload a .zip file." };
+  const path = `${userId}/${crypto.randomUUID()}.zip`;
+  const { error } = await supabase.storage.from("job-files").upload(path, file, {
+    contentType: "application/zip",
+    upsert: false,
+  });
+  if (error) return { error: error.message };
+  return { path };
+}
+
+export async function jobZipDownloadUrl(path: string): Promise<{ url: string } | { error: string }> {
+  const { data, error } = await supabase.storage.from("job-files").createSignedUrl(path, 120);
+  if (error || !data?.signedUrl) return { error: error?.message ?? "Couldn't open the files." };
+  return { url: data.signedUrl };
+}
+
 type ProfileRow = {
   id: string;
   name: string;

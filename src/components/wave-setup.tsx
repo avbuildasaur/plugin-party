@@ -863,8 +863,9 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
             <input type="checkbox" checked={kept} onChange={(event) => setKept(event.target.checked)} className="mt-1" />
             I saved this seed somewhere that is not Plugin Party.
           </label>
-          <PrimaryButton type="button" className="mt-4" disabled={!kept || !seedMatches || depositPending || !onMainnet} onClick={() => void onDeposit()}>
-            {depositPending ? "Getting address…" : "Show my receive address"}
+          <PrimaryButton type="button" className="mt-4 h-auto flex-col gap-0 py-2 leading-tight" disabled={!kept || !seedMatches || depositPending || !onMainnet} onClick={() => void onDeposit()}>
+            <span>{depositPending ? "Getting address…" : "Show my receive address"}</span>
+            <span className="text-xs font-semibold">1,000 sats minimum for an on-chain payment</span>
           </PrimaryButton>
         </div>
       ) : null}
@@ -904,8 +905,9 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
               </div>
             </div>
           ) : null}
-          <PrimaryButton type="button" className="mt-4" disabled={depositPending || !onMainnet} onClick={() => void onDeposit()}>
-            {depositPending ? "Getting address…" : address ? "Refresh my receive address" : "Show my receive address"}
+          <PrimaryButton type="button" className="mt-4 h-auto flex-col gap-0 py-2 leading-tight" disabled={depositPending || !onMainnet} onClick={() => void onDeposit()}>
+            <span>{depositPending ? "Getting address…" : address ? "Refresh my receive address" : "Show my receive address"}</span>
+            <span className="text-xs font-semibold">1,000 sats minimum for an on-chain payment</span>
           </PrimaryButton>
           {onMainnet ? <WaveSpend /> : null}
         </div>

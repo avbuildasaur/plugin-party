@@ -17,8 +17,9 @@ import {
   type BoardJob,
   type BoardThread,
   type JobHear,
+  type JobPack,
 } from "@/lib/job-board";
-import { uploadReferenceSound, soundPublicUrl, isRealProfile } from "@/lib/remote";
+import { uploadJobZip, uploadReferenceSound, jobZipDownloadUrl, soundPublicUrl, isRealProfile } from "@/lib/remote";
 import { rememberReturn } from "@/lib/return-to";
 import { SONG_MAX_BYTES, isAudioFile, prepareSongLink, songFileTitle } from "@/lib/song-day";
 
@@ -430,12 +431,14 @@ function JobDrawer({
   actor,
   signedIn,
   onNeedSignIn,
+  onEdit,
   onClose,
 }: {
   job: BoardJob;
   actor: BoardActor;
   signedIn: boolean;
   onNeedSignIn: () => void;
+  onEdit: (job: BoardJob) => void;
   onClose: () => void;
 }) {
   const allThreads = useJobBoard((state) => state.threads);
@@ -446,6 +449,7 @@ function JobDrawer({
   const sendMessage = useJobBoard((state) => state.sendMessage);
   const claimJob = useJobBoard((state) => state.claimJob);
   const setAccess = useJobBoard((state) => state.setAccess);
+  const deleteJob = useJobBoard((state) => state.deleteJob);
   const mine = ownsJob(job, actor.id);
   const listed = onAutoList(job, actor.name);
   const ownThread = threads.find((thread) => thread.workerId === actor.id);
@@ -454,6 +458,8 @@ function JobDrawer({
   const [claimAddress, setClaimAddress] = useState("");
   const [saved, setSaved] = useState(false);
   const [writing, setWriting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
 
   const allowKey = job.autoAcceptNames.join(", ");
@@ -508,6 +514,7 @@ function JobDrawer({
           </div>
           {job.image ? <img src={job.image} alt="" className="mt-4 w-full border-2 border-line object-contain" /> : null}
           <JobSound job={job} />
+          <JobFiles job={job} actorId={actor.id} />
           <div className="mt-4 flex items-center gap-2">
             {posterProfileId(job.posterId) ? (
               <Link
@@ -528,6 +535,42 @@ function JobDrawer({
               </>
             )}
           </div>
+
+          {mine ? (
+            <div className="mt-4">
+              <div className="flex flex-wrap gap-2">
+                <GhostButton type="button" onClick={() => onEdit(job)}>
+                  Edit
+                </GhostButton>
+                <GhostButton type="button" onClick={() => setConfirmDelete((open) => !open)}>
+                  Delete
+                </GhostButton>
+              </div>
+              {confirmDelete ? (
+                <div className="mt-3 border-2 border-line bg-bg p-3">
+                  <p className="text-sm leading-relaxed">Delete this job? The messages go with it.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <PrimaryButton
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => {
+                        setDeleting(true);
+                        void deleteJob(actor, job.id).then((error) => {
+                          setDeleting(false);
+                          if (!error) onClose();
+                        });
+                      }}
+                    >
+                      {deleting ? "Deleting…" : "Delete job"}
+                    </PrimaryButton>
+                    <GhostButton type="button" onClick={() => setConfirmDelete(false)}>
+                      Cancel
+                    </GhostButton>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <p className="mt-4 text-sm leading-relaxed text-muted">
             {job.autoAccept
@@ -675,23 +718,27 @@ function JobDrawer({
   );
 }
 
-function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void }) {
+function PostDialog({ actor, existing, onClose }: { actor: BoardActor; existing?: BoardJob; onClose: () => void }) {
   const postJob = useJobBoard((state) => state.postJob);
-  const [problem, setProblem] = useState("");
-  const [work, setWork] = useState("");
-  const [done, setDone] = useState("");
-  const [bounty, setBounty] = useState("25000");
+  const updateJob = useJobBoard((state) => state.updateJob);
+  const [problem, setProblem] = useState(existing?.problem || existing?.brief || "");
+  const [work, setWork] = useState(existing?.work || "");
+  const [done, setDone] = useState(existing?.done || "");
+  const [bounty, setBounty] = useState(existing ? String(existing.bountySats) : "25000");
   const [unit, setUnit] = useState<"sats" | "usd">("sats");
-  const [length, setLength] = useState("");
-  const [turnaround, setTurnaround] = useState(todayISO);
-  const [tags, setTags] = useState("");
-  const [auto, setAuto] = useState(false);
-  const [names, setNames] = useState("");
-  const [shot, setShot] = useState("");
+  const [length, setLength] = useState(existing?.length || "");
+  const [turnaround, setTurnaround] = useState(existing?.turnaround || todayISO());
+  const [tags, setTags] = useState(existing?.tags.join(", ") || "");
+  const [auto, setAuto] = useState(existing?.autoAccept || false);
+  const [names, setNames] = useState(existing?.autoAcceptNames.join(", ") || "");
+  const [shot, setShot] = useState(existing?.image || "");
   const [shotBusy, setShotBusy] = useState(false);
-  const [hearMode, setHearMode] = useState<"link" | "file">("link");
-  const [hearLink, setHearLink] = useState("");
+  const [hearMode, setHearMode] = useState<"link" | "file">(existing?.hear?.via === "file" ? "file" : "link");
+  const [hearLink, setHearLink] = useState(existing?.hear?.via === "link" ? existing.hear.page || "" : "");
   const [hearFile, setHearFile] = useState<File | null>(null);
+  const [keepHear, setKeepHear] = useState(Boolean(existing?.hear));
+  const [zipFile, setZipFile] = useState<File | null>(null);
+  const [keepFiles, setKeepFiles] = useState(Boolean(existing?.files));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -741,13 +788,29 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
     }
     setBusy(true);
     setError("");
-    const heard = await referenceSound(actor.id, hearMode, hearLink, hearFile);
-    setBusy(false);
-    if ("error" in heard) {
-      setError(heard.error);
-      return;
+    let hear = existing && keepHear ? existing.hear : undefined;
+    const replacingHear = Boolean(hearFile) || (hearMode === "link" && hearLink.trim() !== (existing?.hear?.via === "link" ? existing.hear.page || "" : ""));
+    if (replacingHear && (hearFile || hearLink.trim())) {
+      const heard = await referenceSound(actor.id, hearMode, hearLink, hearFile);
+      if ("error" in heard) {
+        setBusy(false);
+        setError(heard.error);
+        return;
+      }
+      hear = heard.hear ?? hear;
     }
-    postJob(actor, {
+    let files = existing && keepFiles ? existing.files : undefined;
+    if (zipFile) {
+      const uploaded = await uploadJobZip(actor.id, zipFile);
+      if ("error" in uploaded) {
+        setBusy(false);
+        setError(uploaded.error);
+        return;
+      }
+      files = { name: zipFile.name.slice(0, 80), path: uploaded.path };
+    }
+    setBusy(false);
+    const input = {
       problem,
       work,
       done,
@@ -756,10 +819,13 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
       turnaround,
       tags: parseNames(tags).slice(0, 3),
       image: shot || undefined,
-      hear: heard.hear,
+      hear,
+      files,
       autoAccept: auto,
       autoAcceptNames: allow,
-    });
+    };
+    if (existing) updateJob(actor, existing.id, input);
+    else postJob(actor, input);
     onClose();
   }
 
@@ -767,7 +833,7 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
     <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 px-4">
       <form onSubmit={submit} className="max-h-[90dvh] w-full max-w-lg overflow-y-auto border-2 border-line bg-surface p-5">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-display text-3xl font-bold">Post a job</h2>
+          <h2 className="font-display text-3xl font-bold">{existing ? "Edit job" : "Post a job"}</h2>
           <button type="button" aria-label="Close" onClick={onClose} className="grid h-11 w-11 place-items-center border-2 border-line">
             <X className="h-4 w-4" />
           </button>
@@ -880,7 +946,7 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
             id="job-when"
             type="date"
             required
-            min={todayISO()}
+            min={existing ? undefined : todayISO()}
             value={turnaround}
             onChange={(event) => setTurnaround(event.target.value)}
             className="h-11 w-full border-2 border-line bg-bg px-3 text-sm text-fg [color-scheme:dark]"
@@ -945,6 +1011,11 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
                 aria-label="Song link"
               />
               <p className="mt-1 text-xs leading-relaxed text-muted">Optional. SoundCloud, Bandcamp, or Audius.</p>
+              {existing?.hear && keepHear && !hearLink.trim() && !hearFile ? (
+                <button type="button" onClick={() => setKeepHear(false)} className="mt-2 text-sm font-semibold text-muted hover:text-fg">
+                  Remove the current sound
+                </button>
+              ) : null}
             </div>
           ) : (
             <div className="mt-2">
@@ -971,10 +1042,54 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
                 className="block w-full text-sm text-muted file:mr-3 file:border-2 file:border-line file:bg-bg file:px-3 file:py-2 file:text-sm file:font-semibold file:text-fg"
               />
               <p className="mt-1 text-xs leading-relaxed text-muted">
-                {hearFile ? hearFile.name : "Optional. Up to 42 MB. It streams on the job."}
+                {hearFile ? hearFile.name : existing?.hear?.via === "file" && keepHear ? "The current sound stays unless you upload another." : "Optional. Up to 42 MB. It streams on the job."}
               </p>
+              {existing?.hear && keepHear && !hearFile ? (
+                <button type="button" onClick={() => setKeepHear(false)} className="mt-2 text-sm font-semibold text-muted hover:text-fg">
+                  Remove the current sound
+                </button>
+              ) : null}
             </div>
           )}
+        </div>
+        <div className="mt-3">
+          <FieldLabel htmlFor="job-zip">Project files</FieldLabel>
+          <input
+            id="job-zip"
+            type="file"
+            accept=".zip,application/zip"
+            onChange={(event) => {
+              const picked = event.target.files?.[0];
+              event.target.value = "";
+              if (!picked) return;
+              const zip = picked.name.toLowerCase().endsWith(".zip") || picked.type === "application/zip" || picked.type === "application/x-zip-compressed";
+              if (!zip) {
+                setZipFile(null);
+                setError("Upload a .zip file.");
+                return;
+              }
+              if (picked.size > 50 * 1024 * 1024) {
+                setZipFile(null);
+                setError("That zip is over 50 MB.");
+                return;
+              }
+              setError("");
+              setZipFile(picked);
+            }}
+            className="mt-2 block w-full text-sm text-muted file:mr-3 file:border-2 file:border-line file:bg-bg file:px-3 file:py-2 file:text-sm file:font-semibold file:text-fg"
+          />
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            {zipFile
+              ? zipFile.name
+              : existing?.files && keepFiles
+                ? `${existing.files.name} stays unless you upload another.`
+                : "Optional. One zip, up to 50 MB. Anyone can hear the sound. The zip downloads only after someone accepts and you approve them."}
+          </p>
+          {existing?.files && keepFiles && !zipFile ? (
+            <button type="button" onClick={() => setKeepFiles(false)} className="mt-2 text-sm font-semibold text-muted hover:text-fg">
+              Remove project files
+            </button>
+          ) : null}
         </div>
         <label className="mt-4 flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" checked={auto} onChange={(event) => setAuto(event.target.checked)} />
@@ -991,7 +1106,7 @@ function PostDialog({ actor, onClose }: { actor: BoardActor; onClose: () => void
         ) : null}
         {error ? <p className="mt-3 text-sm text-tan">{error}</p> : null}
         <div className="mt-4 flex flex-wrap gap-2">
-          <PrimaryButton type="submit" disabled={shotBusy || busy}>{busy ? "Posting…" : "Post job"}</PrimaryButton>
+          <PrimaryButton type="submit" disabled={shotBusy || busy}>{busy ? "Saving…" : existing ? "Save" : "Post job"}</PrimaryButton>
           <GhostButton type="button" onClick={onClose}>
             Cancel
           </GhostButton>
@@ -1010,6 +1125,7 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
+  const [editing, setEditing] = useState<BoardJob | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
 
   useEffect(() => {
@@ -1027,7 +1143,7 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return jobs.filter((job) => {
-      if (job.status !== "open") return false;
+      if (job.status !== "open" || job.deleted) return false;
       if (filter === "auto" && !onAutoList(job, actor.name)) return false;
       if (!needle) return true;
       const blob = [job.problem, job.work, job.done, job.brief, job.posterName, job.tags.join(" "), String(job.bountySats)].join(" ").toLowerCase();
@@ -1110,10 +1226,15 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
           actor={actor}
           signedIn={signedIn}
           onNeedSignIn={() => setNeedsSignIn(true)}
+          onEdit={(job) => {
+            setSelectedId(null);
+            setEditing(job);
+          }}
           onClose={() => setSelectedId(null)}
         />
       ) : null}
       {posting ? <PostDialog actor={actor} onClose={() => setPosting(false)} /> : null}
+      {editing ? <PostDialog actor={actor} existing={editing} onClose={() => setEditing(null)} /> : null}
       {needsSignIn ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 px-4">
           <div className="w-full max-w-md border-2 border-line bg-surface p-5">
@@ -1132,6 +1253,44 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function JobFiles({ job, actorId }: { job: BoardJob; actorId: string }) {
+  const threads = useJobBoard((state) => state.threads);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!job.files) return null;
+  const approved = threads.some((thread) => thread.jobId === job.id && thread.workerId === actorId && thread.status === "accepted");
+  const allowed = ownsJob(job, actorId) || approved;
+  async function download() {
+    if (!job.files || busy) return;
+    setBusy(true);
+    setError("");
+    const result = await jobZipDownloadUrl(job.files.path);
+    setBusy(false);
+    if ("error" in result) {
+      setError(result.error);
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = result.url;
+    link.download = job.files.name;
+    link.rel = "noopener";
+    link.click();
+  }
+  return (
+    <div className="mt-4 border-2 border-line bg-bg p-3">
+      <p className="text-sm font-semibold">{job.files.name}</p>
+      {allowed ? (
+        <PrimaryButton type="button" className="mt-3" disabled={busy} onClick={() => void download()}>
+          {busy ? "Opening…" : "Download project files"}
+        </PrimaryButton>
+      ) : (
+        <p className="mt-2 text-sm leading-relaxed text-muted">The sound is open to anyone. The project files unlock after you accept and the poster approves you.</p>
+      )}
+      {error ? <p className="mt-2 text-sm text-tan">{error}</p> : null}
     </div>
   );
 }

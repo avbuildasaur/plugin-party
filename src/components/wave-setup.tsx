@@ -1,79 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent } from "react";
-import { createWebWalletEngine, defaultConfig } from "@lightninglabs/wavelength-web";
-import { WavelengthProvider, useWallet, useWalletActivity, useWalletBalance, useWalletCreate, useWalletDeposit, useWalletEngine, useWalletInfo, useWalletReceive, useWalletRecovery, useWalletRefresh, useWalletRestore, useWalletUnlock } from "@lightninglabs/wavelength-react";
+import { useWallet, useWalletActivity, useWalletBalance, useWalletCreate, useWalletDeposit, useWalletEngine, useWalletInfo, useWalletReceive, useWalletRecovery, useWalletRefresh, useWalletRestore, useWalletUnlock } from "@lightninglabs/wavelength-react";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { GhostButton, PrimaryButton, TextInput } from "@/components/ui";
 import { TipQr } from "@/components/tip-qr";
+import { WalletKeeper } from "@/components/wallet-keeper";
+import { WalletSlot } from "@/components/wallet-slot";
 import { WaveSpend } from "@/components/wave-spend";
 import { MAINNET_ACCOUNT_CAP_SAT, MAINNET_VTXO_CAP_SAT, isMainnetBoardingAddress } from "@/lib/bitcoin-address";
 import { formatUsd } from "@/lib/job-board";
 import { boardingAddressesInText, boardingAddressesInTx, boardingPending } from "@/lib/boarding-pending";
-import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { saveWaveTip } from "@/lib/remote";
 import { useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
-import type { WalletEngine } from "@lightninglabs/wavelength-core";
-
-let engine: WalletEngine | null = null;
-
-const PORT_ID_PREFIX = /^\/hds-[a-z0-9]+-\d+-[a-z0-9]+(?=\/|$)/i;
-const MAINNET_DIR = "plugin-party-mainnet";
-
-function runtimeUrls() {
-  const known = previewPathPrefix(window.location.hostname, window.location.pathname);
-  const prefix = known ?? PORT_ID_PREFIX.exec(window.location.pathname)?.[0] ?? "";
-  const runtimeBaseUrl = new URL(`${prefix}/wavewalletdk/v0.2.1/`, window.location.origin).href;
-  return {
-    runtimeBaseUrl,
-    workerURL: new URL("wavewalletdk-worker.js", runtimeBaseUrl).href,
-  };
-}
-
-function esploraBaseUrl(): string {
-  const runtime = new URL(runtimeUrls().runtimeBaseUrl);
-  const prefix = runtime.pathname.replace(/\/wavewalletdk\/v0\.2\.1\/?$/, "");
-  return new URL(`${prefix}/api/esplora`, runtime.origin).href.replace(/\/$/, "");
-}
-
-function walletEngine(): WalletEngine {
-  if (!engine) {
-    engine = createWebWalletEngine({
-      ...runtimeUrls(),
-      config: defaultConfig("mainnet", {
-        allowMainnet: true,
-        dataDir: MAINNET_DIR,
-        walletEsploraUrl: esploraBaseUrl(),
-      }),
-      autoStart: true,
-    });
-  }
-  return engine;
-}
+import { esploraBaseUrl } from "@/lib/wallet-engine";
 
 export function WaveSetup({ onClose }: { onClose?: () => void }) {
-  const [ready, setReady] = useState<WalletEngine | null>(null);
-  const [bootError, setBootError] = useState("");
-
-  useEffect(() => {
-    if (!window.crossOriginIsolated) {
-      setBootError("The wallet needs this page to load on its own. Isolation is not on, so the wallet cannot start.");
-      return;
-    }
-    try {
-      setReady(walletEngine());
-    } catch (error) {
-      setBootError(error instanceof Error ? error.message : "The wallet did not start.");
-    }
-  }, []);
-
-  if (!ready) {
-    return <p className="text-sm leading-relaxed text-muted">{bootError || "Starting the wallet. The first open takes a moment."}</p>;
-  }
-
   return (
-    <WavelengthProvider engine={ready}>
+    <WalletSlot>
       <SetupForm onClose={onClose} />
-    </WavelengthProvider>
+    </WalletSlot>
   );
 }
 
@@ -889,6 +834,7 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
       ) : null}
       {phase === "ready" && !mnemonic ? (
         <div className="mt-4">
+          {onMainnet ? <WalletKeeper /> : null}
           <LightningReceive />
           {address ? (
             <div className="mt-6 border-t-2 border-line pt-4">

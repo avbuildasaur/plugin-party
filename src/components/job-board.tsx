@@ -3,9 +3,11 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { TipQr } from "@/components/tip-qr";
 import { ThemedAudio } from "@/components/themed-audio";
+import { UsernamePay } from "@/components/username-pay";
 import { Avatar, cn, FieldLabel, GhostButton, LimitWarning, Pill, PrimaryButton, TextInput } from "@/components/ui";
 import {
   formatBounty,
+  formatUsd,
   onAutoList,
   ownsJob,
   parseNames,
@@ -21,6 +23,8 @@ import {
 } from "@/lib/job-board";
 import { uploadJobZip, uploadReferenceSound, jobZipDownloadUrl, soundPublicUrl, isRealProfile } from "@/lib/remote";
 import { rememberReturn } from "@/lib/return-to";
+import { amountRefusal } from "@/lib/standing-invoice";
+import { currentBtcUsd } from "@/lib/btc-rate";
 import { SONG_MAX_BYTES, isAudioFile, prepareSongLink, songFileTitle } from "@/lib/song-day";
 
 type FilterId = "all" | "auto";
@@ -317,6 +321,7 @@ function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
   const markComplete = useJobBoard((state) => state.markComplete);
   const [address, setAddress] = useState(job.workerAddress ?? "");
   const [copied, setCopied] = useState(false);
+  const [paying, setPaying] = useState(false);
   const mine = ownsJob(job, actor.id);
   const worker = job.assigneeId === actor.id;
   const shown = (worker ? address : job.workerAddress) || "";
@@ -324,6 +329,10 @@ function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
   useEffect(() => {
     setAddress(job.workerAddress ?? "");
   }, [job.id, job.workerAddress]);
+
+  useEffect(() => {
+    setPaying(false);
+  }, [job.id]);
 
   async function copy() {
     if (!job.workerAddress) return;
@@ -341,43 +350,30 @@ function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
       <p className="mt-1 text-sm leading-relaxed text-muted">
         {formatBounty(job.bountySats)} to {job.assigneeName || "the producer"} when the pass is done.
       </p>
-      {worker ? (
-        <form
-          className="mt-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setWorkerAddress(job.id, actor, address);
-          }}
-        >
-          <FieldLabel htmlFor="receive-address">Payout address</FieldLabel>
-          <TextInput
-            id="receive-address"
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
-            placeholder="bc1… or a lightning address"
-            autoComplete="off"
-          />
-          <GhostButton type="submit" className="mt-2">
-            Save address
-          </GhostButton>
-        </form>
-      ) : null}
-      {shown && !worker ? (
+      {mine && job.assigneeId && !job.bountySent ? (
         <div className="mt-3">
-          <TipQr value={shown} />
-          <p className="mt-3 break-all text-sm font-semibold">{shown}</p>
-          <GhostButton type="button" className="mt-3" onClick={() => void copy()}>
-            {copied ? "Copied" : "Copy address"}
-          </GhostButton>
+          {job.bountySats > 50_000 ? (
+            <p className="text-sm leading-relaxed text-muted">
+              Pay {job.assigneeName || "the producer"} {formatUsd(job.bountySats)}. {amountRefusal(job.bountySats, currentBtcUsd())} Use the address under Advanced.
+            </p>
+          ) : paying ? (
+            <UsernamePay
+              recipientId={job.assigneeId}
+              recipientName={job.assigneeName || "the producer"}
+              amountSat={job.bountySats}
+              dollarsLabel={formatUsd(job.bountySats)}
+              jobId={job.id}
+              onPaid={() => markBountySent(job.id, actor)}
+              onCancel={() => setPaying(false)}
+            />
+          ) : (
+            <button type="button" onClick={() => setPaying(true)} className="text-sm font-semibold text-fg">
+              Pay {job.assigneeName || "the producer"} {formatUsd(job.bountySats)}.
+            </button>
+          )}
         </div>
       ) : null}
-      {!shown && mine ? <p className="mt-3 text-sm text-muted">No receive address yet.</p> : null}
       <div className="mt-3 flex flex-wrap gap-2">
-        {mine && !job.bountySent ? (
-          <PrimaryButton type="button" onClick={() => markBountySent(job.id, actor)} disabled={!job.workerAddress}>
-            Mark paid
-          </PrimaryButton>
-        ) : null}
         {job.bountySent ? <Pill tone="lime">Sent</Pill> : null}
         {worker && job.bountySent && !job.bountyReceived ? (
           <GhostButton type="button" onClick={() => markBountyReceived(job.id, actor)}>
@@ -392,6 +388,45 @@ function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
         ) : null}
         {job.completed ? <Pill tone="tan">Complete</Pill> : null}
       </div>
+      <details className="mt-4 border-t-2 border-line pt-3">
+        <summary className="cursor-pointer text-sm font-semibold">Advanced</summary>
+        {worker ? (
+          <form
+            className="mt-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setWorkerAddress(job.id, actor, address);
+            }}
+          >
+            <FieldLabel htmlFor="receive-address">Payout address</FieldLabel>
+            <TextInput
+              id="receive-address"
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+              placeholder="bc1… or a lightning address"
+              autoComplete="off"
+            />
+            <GhostButton type="submit" className="mt-2">
+              Save address
+            </GhostButton>
+          </form>
+        ) : null}
+        {shown && !worker ? (
+          <div className="mt-3">
+            <TipQr value={shown} />
+            <p className="mt-3 break-all text-sm font-semibold">{shown}</p>
+            <GhostButton type="button" className="mt-3" onClick={() => void copy()}>
+              {copied ? "Copied" : "Copy address"}
+            </GhostButton>
+          </div>
+        ) : null}
+        {!shown && mine ? <p className="mt-3 text-sm text-muted">No receive address yet.</p> : null}
+        {mine && !job.bountySent ? (
+          <PrimaryButton type="button" className="mt-3" onClick={() => markBountySent(job.id, actor)} disabled={!job.workerAddress}>
+            Mark paid
+          </PrimaryButton>
+        ) : null}
+      </details>
     </section>
   );
 }

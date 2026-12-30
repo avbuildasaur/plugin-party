@@ -131,7 +131,7 @@ export function UpvoteButton({
   };
 
   const launch = () => {
-    if (own || usedToday || superHere) return;
+    if (own || usedToday) return;
     superFire(postId, author);
     void pushNotices([
       { userId: author, actorId: me, kind: "super_fire", targetId: encodePostTarget(kind, pluginId, postId) },

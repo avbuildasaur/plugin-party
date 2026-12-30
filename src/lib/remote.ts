@@ -175,6 +175,9 @@ async function loadProfiles() {
   if (res.error) {
     res = await supabase.from("profiles").select("id, name, bio, behind_the_scenes, streak_current, streak_longest, streak_last_date");
   }
+  if (res.error) {
+    res = await supabase.from("profiles").select("id, name, behind_the_scenes, streak_current, streak_longest, streak_last_date");
+  }
   return res;
 }
 

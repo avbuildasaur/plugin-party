@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { TipQr } from "@/components/tip-qr";
 import { ThemedAudio } from "@/components/themed-audio";
@@ -1135,6 +1135,8 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
   const [editing, setEditing] = useState<BoardJob | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const hash = useRouterState({ select: (state) => state.location.hash }).replace(/^#/, "");
+  const navigate = useNavigate();
+  const seenHash = useRef("");
 
   useEffect(() => {
     const ready = useJobBoard.persist.rehydrate();
@@ -1149,10 +1151,22 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
   }, [syncBoard]);
 
   useEffect(() => {
-    if (!hash) return;
+    if (!hash) {
+      seenHash.current = "";
+      return;
+    }
+    if (seenHash.current === hash) return;
     const job = jobs.find((item) => item.id === hash);
-    if (job && !job.deleted) setSelectedId(job.id);
+    if (!job || job.deleted) return;
+    seenHash.current = hash;
+    setSelectedId(job.id);
   }, [hash, jobs]);
+
+  function leaveJob() {
+    seenHash.current = hash;
+    setSelectedId(null);
+    if (hash) void navigate({ to: "/jobs", replace: true, hash: "" });
+  }
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -1241,10 +1255,10 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
           signedIn={signedIn}
           onNeedSignIn={() => setNeedsSignIn(true)}
           onEdit={(job) => {
-            setSelectedId(null);
+            leaveJob();
             setEditing(job);
           }}
-          onClose={() => setSelectedId(null)}
+          onClose={leaveJob}
         />
       ) : null}
       {posting ? <PostDialog actor={actor} onClose={() => setPosting(false)} /> : null}

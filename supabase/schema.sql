@@ -543,14 +543,14 @@ begin
   if not exists (select 1 from pg_constraint where conname = 'notes_body_len') then
     alter table public.notes add constraint notes_body_len check (
       (plugin_id = 'song-of-the-day' and char_length(body) <= 8000)
-      or (plugin_id <> 'song-of-the-day' and char_length(body) <= 2000)
+      or (plugin_id <> 'song-of-the-day' and char_length(body) <= 1000)
     ) not valid;
   end if;
   if not exists (select 1 from pg_constraint where conname = 'guides_title_len') then
     alter table public.guides add constraint guides_title_len check (char_length(title) <= 120) not valid;
   end if;
   if not exists (select 1 from pg_constraint where conname = 'guides_body_len') then
-    alter table public.guides add constraint guides_body_len check (char_length(body) <= 2000) not valid;
+    alter table public.guides add constraint guides_body_len check (char_length(body) <= 4000) not valid;
   end if;
   if not exists (select 1 from pg_constraint where conname = 'clips_title_len') then
     alter table public.clips add constraint clips_title_len check (char_length(title) <= 120) not valid;

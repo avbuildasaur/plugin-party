@@ -121,9 +121,9 @@ export function UpvoteButton({
     if (own) return;
     const adding = !mine;
     toggleVote(postId, kind, author);
-    if (adding) {
+    if (adding && account) {
       void pushNotices([
-        { userId: author, actorId: me, kind: "gas", targetId: encodePostTarget(kind, pluginId, postId) },
+        { userId: author, actorId: account.id, kind: "gas", targetId: encodePostTarget(kind, pluginId, postId) },
       ]);
     }
     setPop((value) => value + 1);
@@ -133,9 +133,11 @@ export function UpvoteButton({
   const launch = () => {
     if (own || usedToday) return;
     superFire(postId, author);
-    void pushNotices([
-      { userId: author, actorId: me, kind: "super_fire", targetId: encodePostTarget(kind, pluginId, postId) },
-    ]);
+    if (account) {
+      void pushNotices([
+        { userId: author, actorId: account.id, kind: "super_fire", targetId: encodePostTarget(kind, pluginId, postId) },
+      ]);
+    }
     setSuperPop((value) => value + 1);
     explain();
   };

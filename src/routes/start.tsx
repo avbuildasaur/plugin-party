@@ -210,13 +210,13 @@ function StartPage() {
             <textarea
               id="start-note"
               value={note}
-              onChange={(event) => setNote(event.target.value.slice(0, 280))}
-              maxLength={280}
+              onChange={(event) => setNote(event.target.value.slice(0, 1000))}
+              maxLength={1000}
               rows={3}
               placeholder="I leave this on the vocal bus because…"
               className="mt-2 w-full border-2 border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted"
             />
-            <LimitWarning reached={note.length >= 280} message="Notes stop at 280 characters." />
+            <LimitWarning reached={note.length >= 1000} message="Notes stop at 1,000 characters." />
             <p className="mt-1 text-xs text-muted">Short is fine.</p>
             <div className="mt-5 flex flex-wrap gap-3">
               <PrimaryButton type="button" disabled={!note.trim() || !notePlugin || saving} onClick={() => void finish(true)}>

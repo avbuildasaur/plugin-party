@@ -7,8 +7,8 @@ const WAVE_OFF = /^\[waveoff\]\n?/;
 const PAYS_MARK = /^\[pays:([A-Za-z0-9_-]+)\]\n?/;
 
 export const BIO_CAP = 500;
-export const NOTE_CAP = 2000;
-export const GUIDE_BODY_CAP = 2000;
+export const NOTE_CAP = 1000;
+export const GUIDE_BODY_CAP = 4000;
 export const GUIDE_TITLE_CAP = 120;
 export const CLIP_TITLE_CAP = 120;
 export const MESSAGE_CAP = 2000;

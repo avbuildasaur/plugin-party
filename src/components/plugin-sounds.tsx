@@ -226,7 +226,7 @@ function UtilityUse({
               maxLength={NOTE_CAP}
               className="min-h-28 w-full border-2 border-line bg-bg px-3 py-2 text-sm leading-relaxed text-fg"
             />
-            <LimitWarning reached={note.length >= NOTE_CAP} message="Notes stop at 2,000 characters." />
+            <LimitWarning reached={note.length >= NOTE_CAP} message="Notes stop at 1,000 characters." />
             <PrimaryButton type="submit" disabled={!note.trim()} className="self-start">
               Post note
             </PrimaryButton>
@@ -287,7 +287,7 @@ function UtilityUse({
               onChange={(event) => setGuideBody(event.target.value.slice(0, GUIDE_BODY_CAP))}
               className="min-h-72 w-full border-2 border-line bg-bg px-3 py-3 text-base leading-relaxed text-fg"
             />
-            <LimitWarning reached={guideBody.length >= GUIDE_BODY_CAP} message="Guides stop at 2,000 characters." />
+            <LimitWarning reached={guideBody.length >= GUIDE_BODY_CAP} message="Guides stop at 4,000 characters." />
             <PrimaryButton type="submit" disabled={!guideTitle.trim() || !guideBody.trim()} className="self-start">
               Publish guide
             </PrimaryButton>

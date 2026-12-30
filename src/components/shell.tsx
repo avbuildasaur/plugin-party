@@ -140,11 +140,11 @@ function BellMenu({ userId }: { userId: string }) {
         aria-label={unread > 0 ? `${unread} unread notifications` : "Notifications"}
         aria-expanded={open}
         onClick={toggle}
-        className="relative inline-flex h-8 w-8 items-center justify-center border-2 border-line bg-surface text-fg hover:border-indigo"
+        className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden border-2 border-line bg-surface-2 text-fg hover:border-indigo"
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
         {unread > 0 ? (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center bg-lime px-1 text-xs font-bold leading-none text-ink">
+          <span className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center bg-lime px-0.5 text-xs font-bold leading-none text-ink">
             {unread > 9 ? "9+" : unread}
           </span>
         ) : null}
@@ -470,9 +470,9 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="flex min-w-0 items-center justify-end gap-2">
               {signedIn ? (
                 <>
-                  <BellMenu userId={account?.id || user.id} />
                   <p className="hidden min-w-0 truncate text-xs text-muted sm:block">{label ? `Signed in as ${label}` : "Signed in"}</p>
                   <AccountMenu avatar={user.avatarUrl || avatarUrl} name={label || "You"} method={method} />
+                  <BellMenu userId={account?.id || user.id} />
                 </>
               ) : (
                 <Link

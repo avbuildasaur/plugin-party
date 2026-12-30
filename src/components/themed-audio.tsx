@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-export function ThemedAudio({ src, framed = true }: { src: string; framed?: boolean }) {
+export function ThemedAudio({ src, framed = true, onError }: { src: string; framed?: boolean; onError?: () => void }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -12,15 +12,18 @@ export function ThemedAudio({ src, framed = true }: { src: string; framed?: bool
     const onTime = () => setProgress(el.currentTime);
     const onMeta = () => setDuration(el.duration || 0);
     const onEnd = () => setPlaying(false);
+    const onFail = () => onError?.();
     el.addEventListener("timeupdate", onTime);
     el.addEventListener("loadedmetadata", onMeta);
     el.addEventListener("ended", onEnd);
+    el.addEventListener("error", onFail);
     return () => {
       el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("loadedmetadata", onMeta);
       el.removeEventListener("ended", onEnd);
+      el.removeEventListener("error", onFail);
     };
-  }, [src]);
+  }, [src, onError]);
 
   const toggle = () => {
     const el = audioRef.current;

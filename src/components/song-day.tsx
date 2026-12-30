@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ThemedAudio } from "@/components/themed-audio";
 import { TipButton } from "@/components/tip-button";
 import { Avatar, cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
-import { publishSongDay, soundPublicUrl } from "@/lib/remote";
+import { publishSongDay } from "@/lib/remote";
+import { SignedAudio } from "@/components/signed-media";
 import { formatStamp, localDay } from "@/lib/social";
 import { SONG_MAX_BYTES, checkSongLink, isAudioFile, prepareSongLink, audiusTrackPage, songFileTitle, type SongDay, type SongLinkResult } from "@/lib/song-day";
 import { useParty } from "@/lib/store";
@@ -238,7 +238,12 @@ export function SongDayPost({ song, name, avatar, seed }: { song: SongDay; name:
             </Link>{" "}
             posted {which} of the day.
           </p>
-          {song.via === "file" ? <p className="mt-1 text-sm font-semibold text-tan">{song.title}</p> : null}
+          {song.via === "file" ? (
+            <div className="mt-3">
+              <p className="text-sm font-semibold text-tan">{song.title}</p>
+              <SignedAudio kind="song" id={song.id} className="mt-3" />
+            </div>
+          ) : null}
           {song.via === "link" && song.embed ? (
             <iframe
               src={song.embed}
@@ -248,11 +253,6 @@ export function SongDayPost({ song, name, avatar, seed }: { song: SongDay; name:
               allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
               loading="lazy"
             />
-          ) : null}
-          {song.via === "file" && song.path ? (
-            <div className="mt-3">
-              <ThemedAudio src={soundPublicUrl(song.path)} />
-            </div>
           ) : null}
           {song.page ? (
             <a href={song.page} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-lime">

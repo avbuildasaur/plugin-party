@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/lib/supabase";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
-import { ThemedAudio } from "@/components/themed-audio";
+import { SignedAudio, SignedVideo } from "@/components/signed-media";
 import { cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
 import { UpvoteButton } from "@/components/upvote";
 import { TipButton } from "@/components/tip-button";
@@ -10,18 +10,16 @@ import { useParty } from "@/lib/store";
 import { isMockAccount } from "@/lib/mock-accounts";
 import type { Category } from "@/lib/types";
 import { clipDuration, listUtilityClips, saveUtilityClip, utilityClipUrl, type UtilityClip } from "@/lib/utility-clips";
-import { clipPublicUrl, isAccountId, uploadClipFile } from "@/lib/remote";
+import { isAccountId, saveClipRow, uploadClipFile } from "@/lib/remote";
+import { checkUpload, displayTitle, objectPath } from "@/lib/media";
 import { rememberReturn } from "@/lib/return-to";
 
 type Sound = {
   id: string;
   user_id: string;
   title: string | null;
-  storage_path: string;
   created_at: string;
 };
-
-const BUCKET = "sounds";
 const MAX_CLIP_SECONDS = 30;
 
 export function PluginSounds({
@@ -76,7 +74,7 @@ function UtilityUse({
   const catalogUsers = useParty((state) => state.users);
   const allNotes = useParty((state) => state.pluginNotes);
   const allGuides = useParty((state) => state.pluginGuides);
-  const allClips = useParty((state) => state.pluginClips);
+  const [pageClips, setPageClips] = useState<{ id: string; title: string | null; user_id: string; created_at: string }[]>([]);
   const notes = (allNotes ?? []).filter((item) => item.pluginId === pluginId);
   const guides = (allGuides ?? []).filter((item) => item.pluginId === pluginId);
   const addPluginNote = useParty((state) => state.addPluginNote);
@@ -111,6 +109,16 @@ function UtilityUse({
     return () => {
       cancelled = true;
       urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [pluginId, tick]);
+
+  useEffect(() => {
+    let cancel = false;
+    void supabase.rpc("plugin_clips", { plugin_id: pluginId, lim: 20 }).then(({ data }) => {
+      if (!cancel) setPageClips((data as typeof pageClips) ?? []);
+    });
+    return () => {
+      cancel = true;
     };
   }, [pluginId, tick]);
 
@@ -175,8 +183,9 @@ function UtilityUse({
         createdAt: Date.now(),
       };
       if (isAccountId(clip.userId)) {
-        const storagePath = await uploadClipFile(clip.userId, clip.id, picked);
-        addPluginClip({ ...clip, storagePath });
+        const storagePath = await uploadClipFile(clip.userId, picked);
+        await saveClipRow({ ...clip, title: displayTitle(picked.name), storagePath });
+        setTick((value) => value + 1);
       } else {
         await saveUtilityClip(clip, picked);
         addPluginClip(clip);
@@ -347,26 +356,43 @@ function UtilityUse({
         {error ? <p className="mt-3 text-sm font-medium text-tan">{error}</p> : null}
         <div className="mt-5 flex flex-col gap-3">
           {(() => {
-            const remote = (allClips ?? [])
-              .filter((clip) => clip.pluginId === pluginId && clip.storagePath)
-              .map((clip) => ({ ...clip, url: clipPublicUrl(clip.storagePath ?? "") }));
-            const visible = [...remote, ...clips.filter((clip) => !remote.some((item) => item.id === clip.id))];
-            if (visible.length === 0) return <p className="text-sm text-muted">No clips yet.</p>;
-            return visible.map((clip) => (
-            <article id={`post-clip-${clip.id}`} key={clip.id} className={cn(postBox(highlight === `post-clip-${clip.id}`), "relative p-3 pb-14")}>
-              <div className="flex items-start justify-between gap-3">
-                <p className="font-semibold">{clip.title}</p>
-                <div className="shrink-0">
-                  <UpvoteButton postId={clip.id} kind="clip" authorId={clip.userId} />
-                </div>
-              </div>
-              <p className="mb-2 text-xs text-muted">{byline(clip.userId)}</p>
-              <video src={clip.url} controls className="aspect-video w-full bg-black" preload="metadata" />
-              <div className="absolute bottom-3 right-3">
-                <TipButton userId={clip.userId} />
-              </div>
-            </article>
-            ));
+            const remote = pageClips.filter((clip) => !isMockAccount(clip.user_id));
+            const local = clips.filter((clip) => !remote.some((item) => item.id === clip.id));
+            if (remote.length === 0 && local.length === 0) return <p className="text-sm text-muted">No clips yet.</p>;
+            return (
+              <>
+                {remote.map((clip) => (
+                  <article id={`post-clip-${clip.id}`} key={clip.id} className={cn(postBox(highlight === `post-clip-${clip.id}`), "relative p-3 pb-14")}>
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-semibold">{clip.title || "Clip"}</p>
+                      <div className="shrink-0">
+                        <UpvoteButton postId={clip.id} kind="clip" authorId={clip.user_id} />
+                      </div>
+                    </div>
+                    <p className="mb-2 text-xs text-muted">{byline(clip.user_id)}</p>
+                    <SignedVideo kind="clip" id={clip.id} />
+                    <div className="absolute bottom-3 right-3">
+                      <TipButton userId={clip.user_id} />
+                    </div>
+                  </article>
+                ))}
+                {local.map((clip) => (
+                  <article id={`post-clip-${clip.id}`} key={clip.id} className={cn(postBox(highlight === `post-clip-${clip.id}`), "relative p-3 pb-14")}>
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-semibold">{clip.title}</p>
+                      <div className="shrink-0">
+                        <UpvoteButton postId={clip.id} kind="clip" authorId={clip.userId} />
+                      </div>
+                    </div>
+                    <p className="mb-2 text-xs text-muted">{byline(clip.userId)}</p>
+                    <video src={clip.url} controls className="aspect-video w-full bg-black" preload="metadata" />
+                    <div className="absolute bottom-3 right-3">
+                      <TipButton userId={clip.userId} />
+                    </div>
+                  </article>
+                ))}
+              </>
+            );
           })()}
         </div>
       </section>
@@ -385,21 +411,14 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
 
   const load = async () => {
     setLoading(true);
-    const { data, error: err } = await supabase
-      .from("sound_plugins")
-      .select("sounds(id, user_id, title, storage_path, created_at)")
-      .eq("plugin_id", pluginId);
-
+    const { data, error: err } = await supabase.rpc("plugin_sounds", { plugin_id: pluginId, lim: 20 });
     if (err) {
       setError(err.message);
       setSounds([]);
     } else {
-      const rows = (data ?? [])
-        .map((row: { sounds: Sound | Sound[] | null }) => row.sounds)
-        .flat()
-        .filter(Boolean)
-        .filter((sound) => !isMockAccount((sound as Sound).user_id)) as Sound[];
+      const rows = ((data as Sound[]) ?? []).filter((sound) => sound?.id && !isMockAccount(sound.user_id));
       setSounds(rows);
+      setError(null);
     }
     setLoading(false);
   };
@@ -416,12 +435,15 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
     if (!user) return;
     setUploading(true);
     setError(null);
-
-    const ext = picked.name.split(".").pop() || "wav";
-    const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
-
-    const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, picked, {
-      contentType: picked.type || "audio/wav",
+    const checked = await checkUpload(picked, "sound");
+    if ("error" in checked) {
+      setError(checked.error);
+      setUploading(false);
+      return;
+    }
+    const path = objectPath(user.id, checked.ext);
+    const { error: upErr } = await supabase.storage.from("sounds").upload(path, picked, {
+      contentType: checked.contentType,
       upsert: false,
     });
     if (upErr) {
@@ -429,37 +451,34 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
       setUploading(false);
       return;
     }
-
     const { data: sound, error: insErr } = await supabase
       .from("sounds")
       .insert({
         user_id: user.id,
-        title: picked.name,
+        title: displayTitle(picked.name),
         storage_path: path,
       })
-      .select()
+      .select("id")
       .single();
-
     if (insErr || !sound) {
+      await supabase.storage.from("sounds").remove([path]);
       setError(insErr?.message ?? "Failed to save metadata");
       setUploading(false);
       return;
     }
-
-    await supabase.from("sound_plugins").insert({
+    const link = await supabase.from("sound_plugins").insert({
       sound_id: sound.id,
       plugin_id: pluginId,
     });
-
+    if (link.error) {
+      setError(link.error.message);
+      setUploading(false);
+      return;
+    }
     setUploading(false);
     useParty.getState().recordStreak();
     useParty.getState().gasOwnPost(sound.id, "sound");
     void load();
-  };
-
-  const publicUrl = (path: string) => {
-    const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
-    return data.publicUrl;
   };
 
   return (
@@ -471,7 +490,7 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
           <input
             ref={soundInput}
             type="file"
-            accept="audio/*,.wav,.mp3,.ogg,.flac"
+            accept="audio/*,.wav,.mp3,.ogg,.oga,.flac,.m4a,.aac,.aiff,.aif,.opus,.webm"
             className="sr-only"
             onChange={(event) => {
               const picked = event.target.files?.[0];
@@ -482,13 +501,14 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
           <PrimaryButton type="button" disabled={uploading} onClick={() => soundInput.current?.click()}>
             {uploading ? "Uploading…" : "Upload sound"}
           </PrimaryButton>
-          {error ? <p className="mt-3 text-sm font-medium text-tan">{error}</p> : null}
         </div>
       )}
 
+      {error ? <p className="mt-3 text-sm font-medium text-tan">{error}</p> : null}
+
       <div className="mt-5 flex flex-col gap-3">
         {loading && <p className="text-sm text-muted">Loading sounds…</p>}
-        {!loading && sounds.length === 0 && <p className="text-sm text-muted">No sounds yet for this plugin.</p>}
+        {!loading && !error && sounds.length === 0 && <p className="text-sm text-muted">No sounds yet for this plugin.</p>}
         {sounds.map((sound) => (
           <div id={`post-sound-${sound.id}`} key={sound.id} className={cn(postBox(highlight === `post-sound-${sound.id}`), "relative p-3 pb-14")}>
             <div className="flex items-start justify-between gap-3">
@@ -507,7 +527,7 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
                 {displayName(catalogUsers, sound.user_id)}
               </Link>
             </p>
-            <ThemedAudio src={publicUrl(sound.storage_path)} />
+            <SignedAudio kind="sound" id={sound.id} />
             <div className="absolute bottom-3 right-3">
               <TipButton userId={sound.user_id} />
             </div>

@@ -99,10 +99,36 @@ drop policy if exists job_messages_insert on public.job_messages;
 create policy job_messages_read on public.job_messages for select using (true);
 create policy job_messages_insert on public.job_messages for insert with check (auth.uid() = author_id);
 
--- Private project files. The sound stays public. The zip does not.
+-- Private project files. The sound stays public to play. The zip does not.
 insert into storage.buckets (id, name, public)
 values ('job-files', 'job-files', false)
 on conflict (id) do update set public = false;
+
+create or replace function public.job_zip_path(brief text)
+returns text
+language plpgsql
+immutable
+as $$
+declare
+  packed jsonb;
+begin
+  if brief is null or left(brief, 1) <> '{' then
+    return null;
+  end if;
+  begin
+    packed := brief::jsonb;
+  exception when others then
+    return null;
+  end;
+  if packed #>> '{files,path}' !~ '^[^/]+/[^/]+\.zip$' then
+    return null;
+  end if;
+  return packed #>> '{files,path}';
+end;
+$$;
+
+revoke all on function public.job_zip_path(text) from public;
+grant execute on function public.job_zip_path(text) to anon, authenticated;
 
 drop policy if exists job_files_insert on storage.objects;
 drop policy if exists job_files_select on storage.objects;
@@ -111,10 +137,13 @@ create policy job_files_insert on storage.objects for insert
   with check (
     bucket_id = 'job-files'
     and auth.uid()::text = (storage.foldername(name))[1]
+    and name ~ ('^' || auth.uid()::text || '/[0-9a-f-]{36}\.zip$')
+    and name !~ '\.\.'
   );
 create policy job_files_select on storage.objects for select
   using (
     bucket_id = 'job-files'
+    and name ~ '^[^/]+/[^/]+\.zip$'
     and (
       auth.uid()::text = (storage.foldername(name))[1]
       or exists (
@@ -123,7 +152,7 @@ create policy job_files_select on storage.objects for select
         join public.job_threads on job_threads.job_id = jobs.id
         where job_threads.worker_id = auth.uid()
           and job_threads.status = 'accepted'
-          and position(storage.objects.name in jobs.brief) > 0
+          and public.job_zip_path(jobs.brief) = storage.objects.name
       )
     )
   );

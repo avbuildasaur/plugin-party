@@ -71,3 +71,31 @@ test("song posts round-trip and ignore other notes", () => {
   assert.equal(decoded?.embed, song.embed);
   assert.equal(decodeSong({ id: "1", userId: "u", pluginId: "pro-q", body: encodeSong(song), createdAt: 1 }), null);
 });
+
+test("a file song does not put a storage path in the note", () => {
+  const song: SongDay = {
+    id: "1",
+    userId: "u",
+    createdAt: 1,
+    pick: "song",
+    via: "file",
+    title: "Demo",
+    path: "11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.mp3",
+  };
+  const body = encodeSong(song);
+  assert.equal(body.includes("22222222-2222-4222-8222-222222222222"), false);
+  assert.equal(body.includes('"path"'), false);
+  const decoded = decodeSong({ id: "1", userId: "u", pluginId: "song-of-the-day", body, createdAt: 1 });
+  assert.equal(decoded?.via, "file");
+  assert.equal(decoded?.path, undefined);
+  const legacy = decodeSong({
+    id: "1",
+    userId: "u",
+    pluginId: "song-of-the-day",
+    body: JSON.stringify({ sotd: 1, pick: "song", via: "file", title: "Old", path: "u/old.mp3" }),
+    createdAt: 1,
+  });
+  assert.equal(legacy?.via, "file");
+  assert.equal(legacy?.path, undefined);
+  assert.equal(JSON.stringify(legacy).includes("old.mp3"), false);
+});

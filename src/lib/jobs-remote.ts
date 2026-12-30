@@ -49,7 +49,9 @@ function cleanStoredPack(files: JobPack | null | undefined): JobPack | undefined
   return { name, path };
 }
 
-function cleanHear(hear: JobHear | null | undefined): JobHear | undefined {
+const legacyHearPath = new Map<string, string>();
+
+function cleanHear(hear: JobHear | null | undefined, jobId = ""): JobHear | undefined {
   if (!hear) return undefined;
   const title = hear.title?.trim().slice(0, 80) || "Sound";
   if (hear.via === "link" && hear.embed?.startsWith("https://")) {
@@ -61,10 +63,19 @@ function cleanHear(hear: JobHear | null | undefined): JobHear | undefined {
       height: hear.height,
     };
   }
-  if (hear.via === "file" && hear.path && !hear.path.includes("..")) {
-    return { via: "file", title, path: hear.path };
-  }
-  return undefined;
+  if (hear.via !== "file") return undefined;
+  if (hear.path && !hear.path.includes("..") && jobId) legacyHearPath.set(jobId, hear.path);
+  const mediaId = hear.mediaId?.trim();
+  if (!mediaId && !hear.path && !legacyHearPath.get(jobId)) return undefined;
+  return { via: "file", title, mediaId: mediaId || undefined };
+}
+
+function hearForSave(job: { id: string; hear?: JobHear }): JobHear | null {
+  const hear = cleanHear(job.hear);
+  if (!hear || hear.via === "link") return hear ?? null;
+  const legacy = legacyHearPath.get(job.id);
+  if (legacy && !hear.mediaId) return { ...hear, path: legacy };
+  return hear;
 }
 
 function packJobBrief(job: { brief: string; problem?: string; work?: string; done?: string; files?: JobPack; deleted?: boolean }): string {
@@ -116,7 +127,7 @@ export function jobRow(job: BoardJob) {
     turnaround: job.turnaround,
     tags: job.tags,
     image: job.image ?? null,
-    hear: cleanHear(job.hear) ?? null,
+    hear: hearForSave(job),
     auto_accept: job.autoAccept,
     auto_accept_names: job.autoAcceptNames,
     status: job.status,
@@ -144,7 +155,7 @@ function fromJob(row: JobRow): BoardJob {
     turnaround: row.turnaround,
     tags: row.tags ?? [],
     image: row.image ?? undefined,
-    hear: cleanHear(row.hear),
+    hear: cleanHear(row.hear, row.id),
     files: ask.files,
     autoAccept: row.auto_accept,
     autoAcceptNames: row.auto_accept_names ?? [],

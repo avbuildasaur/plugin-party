@@ -82,22 +82,27 @@ function ProfilePage() {
   }, [highlight, ranked.length]);
   const noteCount = notes.filter((post) => post.userId === userId).length;
   const guideCount = guides.filter((post) => post.userId === userId).length;
-  const clipCount = clips.filter((post) => post.userId === userId).length;
+  const localClipCount = clips.filter((post) => post.userId === userId).length;
   const [soundCount, setSoundCount] = useState(0);
+  const [remoteClipCount, setRemoteClipCount] = useState<number | null>(null);
+  const clipCount = remoteClipCount ?? localClipCount;
 
   useEffect(() => {
     if (isMockAccount(userId)) {
       setSoundCount(0);
+      setRemoteClipCount(null);
       return;
     }
     let cancel = false;
-    void supabase
-      .from("sounds")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .then(({ count }) => {
-        if (!cancel) setSoundCount(count ?? 0);
-      });
+    setRemoteClipCount(null);
+    void supabase.rpc("profile_sound_count", { user_id: userId }).then(({ data }) => {
+      const count = typeof data === "number" ? data : Number(data);
+      if (!cancel) setSoundCount(Number.isFinite(count) ? count : 0);
+    });
+    void supabase.rpc("profile_clip_count", { user_id: userId }).then(({ data, error }) => {
+      const count = typeof data === "number" ? data : Number(data);
+      if (!cancel && !error && Number.isFinite(count)) setRemoteClipCount(count);
+    });
     return () => {
       cancel = true;
     };

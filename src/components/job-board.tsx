@@ -19,7 +19,8 @@ import {
   type JobHear,
   type JobPack,
 } from "@/lib/job-board";
-import { uploadJobZip, uploadReferenceSound, jobZipDownloadUrl, soundPublicUrl, isRealProfile } from "@/lib/remote";
+import { SignedAudio } from "@/components/signed-media";
+import { uploadJobZip, uploadReferenceSound, jobZipDownloadUrl, isRealProfile } from "@/lib/remote";
 import { rememberReturn } from "@/lib/return-to";
 import { SONG_MAX_BYTES, isAudioFile, prepareSongLink, songFileTitle } from "@/lib/song-day";
 
@@ -1310,11 +1311,9 @@ export function JobSound({ job, className }: { job: BoardJob; className?: string
       />
     );
   }
-  if (hear.via === "file" && hear.path) {
+  if (hear.via === "file") {
     return (
-      <div className={cn("mt-3", className)}>
-        <ThemedAudio src={soundPublicUrl(hear.path)} />
-      </div>
+      <SignedAudio kind="job-hear" id={hear.mediaId || job.id} className={cn("mt-3", className)} />
     );
   }
   return null;
@@ -1343,7 +1342,8 @@ async function referenceSound(
   if (!file) return {};
   if (file.size > SONG_MAX_BYTES) return { error: "That file is over 42 MB." };
   if (!isAudioFile(file)) return { error: "Upload a sound file." };
-  const uploaded = await uploadReferenceSound(userId, crypto.randomUUID(), file);
+  const mediaId = crypto.randomUUID();
+  const uploaded = await uploadReferenceSound(userId, mediaId, file);
   if ("error" in uploaded) return uploaded;
-  return { hear: { via: "file", title: songFileTitle(file.name), path: uploaded.path } };
+  return { hear: { via: "file", title: songFileTitle(file.name), mediaId } };
 }

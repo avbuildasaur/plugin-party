@@ -12,6 +12,7 @@ import { grokPwaPlugin } from "./scripts/grok-pwa-plugin.mjs";
 import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
 import { isMigrationFile } from "./scripts/migration-plan.mjs";
 import { esploraSuffix, proxyEsploraRequest } from "./server/esplora-proxy.ts";
+import { SECURITY_HEADERS } from "./server/security-headers.mjs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 /** The files `src/lib/db.ts` globs — same directory, same non-recursive scope. */
@@ -206,6 +207,25 @@ function esploraProxyPlugin(): Plugin {
   };
 }
 
+function securityHeadersPlugin(): Plugin {
+  const apply = (res: ServerResponse, next: () => void, csp: boolean) => {
+    for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+      if (!csp && key === "Content-Security-Policy") continue;
+      res.setHeader(key, value);
+    }
+    next();
+  };
+  return {
+    name: "security-headers",
+    configureServer(server) {
+      server.middlewares.use((_req, res, next) => apply(res, next, false));
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((_req, res, next) => apply(res, next, true));
+    },
+  };
+}
+
 function waveIsolationPlugin(): Plugin {
   const apply = (req: { url?: string }, res: { setHeader: (name: string, value: string) => void }, next: () => void) => {
     const raw = req.url ?? "";
@@ -253,6 +273,7 @@ export default defineConfig(({ command, isPreview }) => ({
   resolve: { tsconfigPaths: true },
   plugins: [
     esploraProxyPlugin(),
+    securityHeadersPlugin(),
     waveIsolationPlugin(),
     pgliteBootstrapPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.

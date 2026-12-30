@@ -19,12 +19,20 @@ export const Route = createFileRoute("/feed")({
   component: FeedPage,
 });
 
-type SoundRow = {
+type PageSound = {
   id: string;
   user_id: string;
   title: string | null;
+  plugin_id: string | null;
   created_at: string;
-  sound_plugins: { plugin_id: string }[] | null;
+};
+
+type PageClip = {
+  id: string;
+  user_id: string;
+  title: string | null;
+  plugin_id: string;
+  created_at: string;
 };
 
 type Activity =
@@ -136,7 +144,8 @@ function FeedPage() {
   const songDays = useParty((state) => state.songDays ?? []);
   const jobs = useJobBoard((state) => state.jobs);
   const { loading } = useSupabaseAuth();
-  const [sounds, setSounds] = useState<SoundRow[]>([]);
+  const [sounds, setSounds] = useState<PageSound[]>([]);
+  const [pageClips, setPageClips] = useState<PageClip[]>([]);
 
   useEffect(() => {
     void Promise.resolve(useJobBoard.persist.rehydrate()).then(() => useJobBoard.getState().syncBoard());
@@ -144,14 +153,13 @@ function FeedPage() {
 
   useEffect(() => {
     let cancelled = false;
-    supabase
-      .from("sounds")
-      .select("id, user_id, title, created_at, sound_plugins(plugin_id)")
-      .order("created_at", { ascending: false })
-      .limit(40)
-      .then(({ data }) => {
-        if (!cancelled) setSounds(((data as SoundRow[]) ?? []).filter((row) => !isMockAccount(row.user_id)));
-      });
+    const now = new Date().toISOString();
+    void supabase.rpc("feed_sounds", { before: now, lim: 20 }).then(({ data }) => {
+      if (!cancelled) setSounds(((data as PageSound[]) ?? []).filter((row) => row?.id && !isMockAccount(row.user_id)));
+    });
+    void supabase.rpc("feed_clips", { before: now, lim: 20 }).then(({ data }) => {
+      if (!cancelled) setPageClips(((data as PageClip[]) ?? []).filter((row) => row?.id && !isMockAccount(row.user_id)));
+    });
     return () => {
       cancelled = true;
     };
@@ -200,9 +208,20 @@ function FeedPage() {
         title: item.title,
       }),
     ),
+    ...pageClips
+      .filter((item) => !clips.some((clip) => clip.id === item.id))
+      .map(
+        (item): Activity => ({
+          kind: "clip",
+          id: item.id,
+          timestamp: new Date(item.created_at).getTime(),
+          userId: partyId(item.user_id),
+          pluginId: item.plugin_id,
+          title: item.title || "Clip",
+        }),
+      ),
     ...sounds.map((sound): Activity => {
       const actorId = partyId(sound.user_id);
-      const pluginIds = (sound.sound_plugins ?? []).map((row) => row.plugin_id);
       return {
         kind: "sound",
         id: `sound-${sound.id}`,
@@ -210,7 +229,7 @@ function FeedPage() {
         timestamp: new Date(sound.created_at).getTime(),
         userId: actorId,
         title: sound.title || "Untitled",
-        pluginIds,
+        pluginIds: sound.plugin_id ? [sound.plugin_id] : [],
         reason: "contributor",
       };
     }),

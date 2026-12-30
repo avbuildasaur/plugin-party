@@ -128,7 +128,11 @@ revoke all on table public.gas from anon, authenticated;
 revoke all on table public.sounds from anon, authenticated;
 revoke all on table public.sound_plugins from anon, authenticated;
 
-grant select on public.profiles, public.plugins, public.rankings, public.notes, public.guides, public.clips, public.gas, public.sounds, public.sound_plugins to anon, authenticated;
+grant select on public.plugins, public.rankings, public.notes, public.guides, public.gas to anon, authenticated;
+grant select (
+  id, name, username, bio, link, avatar_url, behind_the_scenes,
+  streak_current, streak_longest, streak_last_date, created_at, solana_address
+) on table public.profiles to anon, authenticated;
 grant select on public.friendships, public.follows to authenticated;
 grant insert, update on public.profiles to authenticated;
 grant insert on public.plugins to authenticated;
@@ -139,6 +143,9 @@ grant insert, delete on public.follows to authenticated;
 grant insert, delete on public.notes, public.guides, public.clips to authenticated;
 grant insert, delete on public.gas to authenticated;
 grant insert, delete on public.sounds, public.sound_plugins to authenticated;
+grant select (id, user_id, title, created_at) on table public.sounds to authenticated;
+grant select (id, user_id, plugin_id, title, created_at) on table public.clips to authenticated;
+grant select on table public.sound_plugins to authenticated;
 
 create table if not exists public.plugin_chains (
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -314,14 +321,16 @@ select 'clip', id::text, user_id, plugin_id, created_at, title, null::text from 
 union all
 select 'ranking', user_id::text || ':' || plugin_id, user_id, plugin_id, ranked_at, null::text, null::text from public.rankings;
 
-grant select on public.feed_events to anon, authenticated;
+grant select on public.feed_events to authenticated;
 
-grant select on table public.profiles to anon, authenticated;
 grant insert, update on table public.profiles to authenticated;
 
+-- Buckets are private. Playback uses a short signed URL from the media-url function.
+-- Re-run supabase/security.sql after this file. It is the cutover.
+
 insert into storage.buckets (id, name, public)
-values ('clips', 'clips', true)
-on conflict (id) do nothing;
+values ('clips', 'clips', false)
+on conflict (id) do update set public = false;
 
 insert into storage.buckets (id, name, public)
 values ('avatars', 'avatars', true)
@@ -335,9 +344,13 @@ drop policy if exists sounds_storage_read on storage.objects;
 drop policy if exists sounds_storage_write on storage.objects;
 drop policy if exists sounds_storage_update on storage.objects;
 drop policy if exists sounds_storage_delete on storage.objects;
-create policy sounds_storage_read on storage.objects for select using (bucket_id = 'sounds');
 create policy sounds_storage_write on storage.objects for insert
-  with check (bucket_id = 'sounds' and auth.uid()::text = (storage.foldername(name))[1]);
+  with check (
+    bucket_id = 'sounds'
+    and auth.uid()::text = (storage.foldername(name))[1]
+    and name ~ ('^' || auth.uid()::text || '/[0-9a-f-]{36}\.(wav|mp3|ogg|oga|flac|m4a|aac|aiff|aif|opus|webm)$')
+    and name !~ '\.\.'
+  );
 create policy sounds_storage_update on storage.objects for update
   using (bucket_id = 'sounds' and auth.uid()::text = (storage.foldername(name))[1]);
 create policy sounds_storage_delete on storage.objects for delete
@@ -346,9 +359,13 @@ create policy sounds_storage_delete on storage.objects for delete
 drop policy if exists clips_storage_read on storage.objects;
 drop policy if exists clips_storage_write on storage.objects;
 drop policy if exists clips_storage_delete on storage.objects;
-create policy clips_storage_read on storage.objects for select using (bucket_id = 'clips');
 create policy clips_storage_write on storage.objects for insert
-  with check (bucket_id = 'clips' and auth.uid()::text = (storage.foldername(name))[1]);
+  with check (
+    bucket_id = 'clips'
+    and auth.uid()::text = (storage.foldername(name))[1]
+    and name ~ ('^' || auth.uid()::text || '/[0-9a-f-]{36}\.(mp4|webm|mov)$')
+    and name !~ '\.\.'
+  );
 create policy clips_storage_delete on storage.objects for delete
   using (bucket_id = 'clips' and auth.uid()::text = (storage.foldername(name))[1]);
 

@@ -50,6 +50,8 @@ export interface JobHear {
   page?: string;
   embed?: string;
   height?: number;
+  /** Server id for a file. Not a storage path. */
+  mediaId?: string;
   path?: string;
 }
 
@@ -189,8 +191,8 @@ function cleanHear(hear: JobHear | undefined): JobHear | undefined {
       height: hear.height,
     };
   }
-  if (hear.via === "file" && hear.path && !hear.path.includes("..")) {
-    return { via: "file", title, path: hear.path };
+  if (hear.via === "file" && (hear.mediaId || (hear.path && !hear.path.includes("..")))) {
+    return { via: "file", title, mediaId: hear.mediaId, path: hear.mediaId ? undefined : hear.path };
   }
   return undefined;
 }

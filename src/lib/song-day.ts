@@ -50,7 +50,6 @@ export function encodeSong(song: SongDay): string {
     page: song.page,
     embed: song.embed,
     height: song.height,
-    path: song.path,
   });
 }
 
@@ -79,9 +78,7 @@ export function decodeSong(note: { id: string; userId: string; pluginId: string;
   if (typeof row.page === "string" && row.page.startsWith("http")) song.page = row.page;
   if (typeof row.embed === "string" && row.embed.startsWith("https://")) song.embed = row.embed;
   if (typeof row.height === "number" && row.height > 40 && row.height < 800) song.height = row.height;
-  if (typeof row.path === "string" && row.path && !row.path.includes("..")) song.path = row.path;
   if (song.via === "link" && !song.embed) return null;
-  if (song.via === "file" && !song.path) return null;
   return song;
 }
 

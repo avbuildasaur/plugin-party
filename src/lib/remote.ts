@@ -4,6 +4,7 @@ import { usableName } from "./account-name";
 import { isSolanaAddress } from "./solana";
 import { isMainnetBoardingAddress } from "./bitcoin-address";
 import { supabase } from "./supabase";
+import { checkUpload, objectPath, registerMedia } from "./media";
 import { decodePays, encodePays } from "./payouts";
 import { localDay } from "./social";
 import { SONG_PLUGIN_ID, decodeSong, encodeSong, songFileTitle, type SongDay } from "./song-day";
@@ -101,40 +102,40 @@ function stampJoin(bio: string | null | undefined, now = Date.now()): string {
   return writeProfileMeta({ ...parsed, joinedAt: now });
 }
 
-export function clipPublicUrl(path: string): string {
-  const { data } = supabase.storage.from("clips").getPublicUrl(path);
-  return data.publicUrl;
+/** @deprecated Playback uses signedMediaUrl. Kept so old imports fail closed. */
+export function clipPublicUrl(_path: string): string {
+  return "";
 }
 
-export function soundPublicUrl(path: string): string {
-  const { data } = supabase.storage.from("sounds").getPublicUrl(path);
-  return data.publicUrl;
+/** @deprecated Playback uses signedMediaUrl. Kept so old imports fail closed. */
+export function soundPublicUrl(_path: string): string {
+  return "";
 }
 
-/** A reference sound on a job. Stored in the sounds bucket. The path is what the job keeps. */
-export async function uploadReferenceSound(userId: string, id: string, file: File): Promise<{ path: string } | { error: string }> {
+/** A reference sound on a job. The path stays on the server. */
+export async function uploadReferenceSound(userId: string, mediaId: string, file: File): Promise<{ mediaId: string } | { error: string }> {
   if (!isAccountId(userId)) return { error: "Sign in again." };
-  const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "mp3";
-  const path = `${userId}/job-${id}.${ext.slice(0, 5) || "mp3"}`;
+  const checked = await checkUpload(file, "sound");
+  if ("error" in checked) return checked;
+  const path = objectPath(userId, checked.ext);
   const { error } = await supabase.storage.from("sounds").upload(path, file, {
-    contentType: file.type || "audio/mpeg",
+    contentType: checked.contentType,
     upsert: false,
   });
   if (error) return { error: error.message };
-  return { path };
+  const registered = await registerMedia("job-hear", mediaId, path);
+  if (registered) return { error: registered };
+  return { mediaId };
 }
-
-const ZIP_MAX_BYTES = 50 * 1024 * 1024;
 
 /** Project files for a job. The bucket is private. Only the poster and an approved worker can open it. */
 export async function uploadJobZip(userId: string, file: File): Promise<{ path: string } | { error: string }> {
   if (!isAccountId(userId)) return { error: "Sign in again." };
-  if (file.size > ZIP_MAX_BYTES) return { error: "That zip is over 50 MB." };
-  const zip = file.name.toLowerCase().endsWith(".zip") || file.type === "application/zip" || file.type === "application/x-zip-compressed";
-  if (!zip) return { error: "Upload a .zip file." };
-  const path = `${userId}/${crypto.randomUUID()}.zip`;
+  const checked = await checkUpload(file, "zip");
+  if ("error" in checked) return checked;
+  const path = objectPath(userId, "zip");
   const { error } = await supabase.storage.from("job-files").upload(path, file, {
-    contentType: "application/zip",
+    contentType: checked.contentType,
     upsert: false,
   });
   if (error) return { error: error.message };
@@ -238,8 +239,15 @@ async function loadProfiles() {
   return res;
 }
 
+async function loadVisibleClips(): Promise<{ id: string; user_id: string; plugin_id: string; title: string; created_at: string }[]> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData.session) return [];
+  const { data } = await supabase.from("clips").select("id, user_id, plugin_id, title, created_at");
+  return (data ?? []) as { id: string; user_id: string; plugin_id: string; title: string; created_at: string }[];
+}
+
 export async function fetchParty(): Promise<PartySnapshot | null> {
-  const [pluginsRes, profilesRes, rankingsRes, friendsRes, followsRes, notesRes, guidesRes, clipsRes, gasRes, chainsRes] =
+  const [pluginsRes, profilesRes, rankingsRes, friendsRes, followsRes, notesRes, guidesRes, clipRows, gasRes, chainsRes] =
     await Promise.all([
       supabase.from("plugins").select("id, name, maker, category, price_type, daw, image, summary, url"),
       loadProfiles(),
@@ -248,7 +256,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
       supabase.from("follows").select("user_id, plugin_id"),
       supabase.from("notes").select("id, user_id, plugin_id, body, created_at"),
       supabase.from("guides").select("id, user_id, plugin_id, title, body, created_at"),
-      supabase.from("clips").select("id, user_id, plugin_id, title, storage_path, created_at"),
+      loadVisibleClips(),
       supabase.from("gas").select("post_kind, post_id, author_id, voter_id, created_at"),
       supabase.from("plugin_chains").select("user_id, slot, title, plugin_ids"),
     ]);
@@ -381,13 +389,12 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
     .sort((a, b) => b.createdAt - a.createdAt)
     .filter((post) => !isMockAccount(post.userId));
 
-  const clips: PluginClipPost[] = ((clipsRes.data ?? []) as { id: string; user_id: string; plugin_id: string; title: string; storage_path: string; created_at: string }[])
+  const clips: PluginClipPost[] = clipRows
     .map((row) => ({
       id: row.id,
       pluginId: row.plugin_id,
       userId: row.user_id,
       title: row.title,
-      storagePath: row.storage_path,
       createdAt: stamp(row.created_at),
     }))
     .sort((a, b) => b.createdAt - a.createdAt)
@@ -795,14 +802,17 @@ export async function publishSongDay(input: {
 
   let song = input.song;
   if (input.file) {
-    const ext = input.file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "mp3";
-    const path = `${input.userId}/sotd-${song.id}.${ext.slice(0, 5) || "mp3"}`;
+    const checked = await checkUpload(input.file, "sound");
+    if ("error" in checked) return checked;
+    const path = objectPath(input.userId, checked.ext);
     const { error } = await supabase.storage.from("sounds").upload(path, input.file, {
-      contentType: input.file.type || "audio/mpeg",
+      contentType: checked.contentType,
       upsert: false,
     });
     if (error) return { error: error.message };
-    song = { ...song, via: "file", path, title: song.title || songFileTitle(input.file.name) };
+    const registered = await registerMedia("song", song.id, path);
+    if (registered) return { error: registered };
+    song = { ...song, via: "file", title: song.title || songFileTitle(input.file.name) };
   }
 
   const saved = await saveNote(
@@ -833,23 +843,28 @@ export async function saveGuide(guide: PluginGuide, profile?: { name: string; em
   return second.error.message;
 }
 
-export async function saveClipRow(clip: PluginClipPost): Promise<void> {
+export async function saveClipRow(clip: PluginClipPost & { storagePath?: string }): Promise<void> {
   if (!isAccountId(clip.userId) || !clip.storagePath) return;
-  await supabase.from("clips").insert({
+  const { error } = await supabase.from("clips").insert({
     id: clip.id,
     user_id: clip.userId,
     plugin_id: clip.pluginId,
-    title: clip.title,
+    title: clip.title.slice(0, 80),
     storage_path: clip.storagePath,
     created_at: new Date(clip.createdAt).toISOString(),
   });
+  if (error) {
+    await supabase.storage.from("clips").remove([clip.storagePath]);
+    throw new Error(error.message);
+  }
 }
 
-export async function uploadClipFile(userId: string, clipId: string, file: File): Promise<string> {
-  const ext = file.name.split(".").pop()?.toLowerCase() || "mp4";
-  const path = `${userId}/${clipId}.${ext}`;
+export async function uploadClipFile(userId: string, file: File): Promise<string> {
+  const checked = await checkUpload(file, "clip");
+  if ("error" in checked) throw new Error(checked.error);
+  const path = objectPath(userId, checked.ext);
   const { error } = await supabase.storage.from("clips").upload(path, file, {
-    contentType: file.type || "video/mp4",
+    contentType: checked.contentType,
     upsert: false,
   });
   if (error) throw error;

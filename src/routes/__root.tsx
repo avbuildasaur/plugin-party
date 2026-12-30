@@ -22,6 +22,7 @@ export const Route = createRootRoute({
       {
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Barlow:ital,wght@1,600;1,700&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap",
+        crossOrigin: "anonymous",
       },
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },

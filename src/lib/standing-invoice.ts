@@ -1,4 +1,5 @@
 import { payableInvoice } from "./bolt11.ts";
+import { accountWalletFromRow, type AccountWalletRecord } from "./account-wallet.ts";
 import { usdFromSats } from "./btc-rate.ts";
 import { invoiceSignatureOk } from "./pay-key.ts";
 import { supabase } from "./supabase.ts";
@@ -188,6 +189,22 @@ export async function readPayPubkey(userId: string): Promise<string | null> {
   if (error || !data) return null;
   const key = (data as { pay_pubkey?: string | null }).pay_pubkey;
   return typeof key === "string" && /^[0-9a-f]{64}$/.test(key) ? key : null;
+}
+
+/** Whether this account already has a wallet. The seed is not read, because it is not stored. */
+export async function readAccountWallet(userId: string): Promise<AccountWalletRecord> {
+  const full = await supabase.from("profiles").select("tip_address, pay_pubkey, has_wallet").eq("id", userId).maybeSingle();
+  if (!full.error) return accountWalletFromRow(full.data as { tip_address?: string | null; pay_pubkey?: string | null; has_wallet?: boolean | null });
+  if (!/column|schema cache/i.test(full.error.message ?? "")) return { known: false, address: "" };
+  const bare = await supabase.from("profiles").select("tip_address, pay_pubkey").eq("id", userId).maybeSingle();
+  if (bare.error || !bare.data) return { known: false, address: "" };
+  return accountWalletFromRow(bare.data as { tip_address?: string | null; pay_pubkey?: string | null });
+}
+
+/** Remember that the account has a wallet. Nothing about the seed is written. */
+export async function markAccountWallet(userId: string): Promise<void> {
+  const { error } = await supabase.from("profiles").update({ has_wallet: true }).eq("id", userId);
+  if (error && !/column|schema cache/i.test(error.message ?? "")) return;
 }
 
 export async function createTipRequest(recipientId: string, amountSat: number, now = Date.now()): Promise<{ id: string } | { missing: true } | null> {

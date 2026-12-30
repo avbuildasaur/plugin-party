@@ -274,6 +274,14 @@ function AccountLinks({ stacked = false, onNavigate }: { stacked?: boolean; onNa
 
 export { AccountLinks };
 
+function signedInPicture(stored: string | undefined, live: string): string {
+  for (const value of [stored, live]) {
+    const text = value?.trim() ?? "";
+    if (/^https?:\/\//i.test(text) || text.startsWith("/")) return text;
+  }
+  return "";
+}
+
 function AccountMenu({ avatar, name, method }: { avatar: string; name: string; method: string }) {
   const user = useParty(currentUser);
   const [open, setOpen] = useState(false);
@@ -472,7 +480,7 @@ export function Shell({ children }: { children: ReactNode }) {
               {signedIn ? (
                 <>
                   <p className="hidden min-w-0 truncate text-xs text-muted sm:block">{label ? `Signed in as ${label}` : "Signed in"}</p>
-                  <AccountMenu avatar={user.avatarUrl || avatarUrl} name={label || "You"} method={method} />
+                  <AccountMenu avatar={signedInPicture(user.avatarUrl, avatarUrl)} name={label || "You"} method={method} />
                   <BellMenu userId={account?.id || user.id} />
                 </>
               ) : (

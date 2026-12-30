@@ -64,7 +64,9 @@ Someone who does not want bitcoin lists Venmo, Cash App, or any other link. The 
 
 ## What has to happen next
 
-The wallet is on mainnet, in its own browser directory, and it will not publish an address that fails a mainnet checksum. What is still unproven is a live deposit and a live withdrawal. A stranger finishing a paid job comes after that round trip works. More pages, more points, and more feeds are how a project avoids its actual risk.
+**The Wavelength wallet works on desktop, not on a phone.** The browser wallet is the Wavelength SDK. It runs on desktop Chrome, Edge, Firefox, Brave, and Safari. It does not run on a phone or a tablet, and the page now says so instead of trying. Mobile is the next thing to build. That work should wait for an iOS app, not another pass at the mobile browser. The phone browser cannot keep the wallet's worker alive. A native client can.
+
+**iOS app in the pipeline.** A React Native client that shares accounts, jobs, and the Wavelength wallet with the web app, so tips and bounties work with the phone in a pocket. That client is the mobile wallet. Until it ships, tips and bounties that need the Wavelength wallet stay on the desktop version of this webpage.
 
 **Keep tips inside the cap.** The mainnet wallet is `defaultConfig("mainnet", { allowMainnet: true })`. Lightning Labs shipped that path in October 2026, with a ceiling of 300,000 sats in an account and 50,000 sats in one VTXO. The job board still allows a bounty up to 500,000 sats. Tips fit. A large bounty does not, and should not pretend to. Leave the oversized bounty on the poster's other payout link until the cap covers it, or lower the ceiling so the number on the card is a number the wallet can actually receive.
 

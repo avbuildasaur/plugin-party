@@ -3,6 +3,7 @@ import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { rememberReturn } from "@/lib/return-to";
+import { thisDeviceCannotRunWallet } from "@/lib/wallet-device";
 
 export const Route = createFileRoute("/receive-tips")({
   component: ReceiveTipsPage,
@@ -14,6 +15,7 @@ function ReceiveTipsPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (thisDeviceCannotRunWallet()) return;
     if (window.crossOriginIsolated) {
       sessionStorage.removeItem("plugin-party-isolate-reload");
       return;

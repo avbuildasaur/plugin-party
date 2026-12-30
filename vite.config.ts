@@ -12,6 +12,8 @@ import { grokPwaPlugin } from "./scripts/grok-pwa-plugin.mjs";
 import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
 import { isMigrationFile } from "./scripts/migration-plan.mjs";
 import { esploraSuffix, proxyEsploraRequest } from "./server/esplora-proxy.ts";
+import { proxyAvatarRequest } from "./src/lib/avatar-proxy.ts";
+import { embedderPolicy } from "./server/coep.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 /** The files `src/lib/db.ts` globs — same directory, same non-recursive scope. */
@@ -221,22 +223,54 @@ function esploraProxyPlugin(): Plugin {
   };
 }
 
+function avatarProxyPlugin(): Plugin {
+  const handle = async (req: IncomingMessage, res: ServerResponse, next: (err?: unknown) => void) => {
+    const raw = req.url ?? "";
+    const path = raw.split("?")[0] ?? "";
+    if (!path.endsWith("/api/avatar")) {
+      next();
+      return;
+    }
+    if ((req.method ?? "GET").toUpperCase() !== "GET") {
+      res.statusCode = 405;
+      res.end("Method not allowed");
+      return;
+    }
+    const src = new URL(raw, "http://localhost").searchParams.get("src");
+    const response = await proxyAvatarRequest(src);
+    res.statusCode = response.status;
+    const type = response.headers.get("content-type");
+    if (type) res.setHeader("content-type", type);
+    res.setHeader("cache-control", response.headers.get("cache-control") ?? "no-store");
+    res.setHeader("cross-origin-resource-policy", "same-origin");
+    res.end(Buffer.from(await response.arrayBuffer()));
+  };
+  return {
+    name: "avatar-proxy",
+    configureServer(server) {
+      server.middlewares.use(handle);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(handle);
+    },
+  };
+}
+
 function waveIsolationPlugin(): Plugin {
-  const apply = (req: { url?: string }, res: { setHeader: (name: string, value: string) => void }, next: () => void) => {
+  const apply = (req: IncomingMessage, res: { setHeader: (name: string, value: string) => void }, next: () => void) => {
     const raw = req.url ?? "";
     const url = raw.split("?")[0] ?? "";
     const query = raw.split("?")[1] ?? "";
     const walletOnProfile = query.includes("wallet=1") && /\/profile\/[^/]+/.test(url);
     const walletPage = url === "/wallet" || url.startsWith("/wallet/") || url === "/receive-tips" || url.startsWith("/receive-tips/");
+    const embedder = embedderPolicy(req.headers["user-agent"]);
     if (walletPage || walletOnProfile) {
       res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-      res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
+      res.setHeader("Cross-Origin-Embedder-Policy", embedder);
     }
     if (url.includes("/wavewalletdk/")) {
-      res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-      res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
+      res.setHeader("Cross-Origin-Embedder-Policy", embedder);
       res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-      res.setHeader("Access-Control-Allow-Origin", "*");
     }
     next();
   };
@@ -269,6 +303,7 @@ export default defineConfig(({ command, isPreview }) => ({
   plugins: [
     safeHeadersPlugin(),
     esploraProxyPlugin(),
+    avatarProxyPlugin(),
     waveIsolationPlugin(),
     pgliteBootstrapPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
@@ -291,9 +326,6 @@ export default defineConfig(({ command, isPreview }) => ({
               "/wavewalletdk/**": {
                 headers: {
                   "cross-origin-resource-policy": "same-origin",
-                  "cross-origin-embedder-policy": "credentialless",
-                  "cross-origin-opener-policy": "same-origin",
-                  "access-control-allow-origin": "*",
                 },
               },
             },

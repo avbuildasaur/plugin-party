@@ -5,6 +5,7 @@ import { UsernamePay } from "@/components/username-pay";
 import { TIP_MAX_SAT, TIP_MIN_SAT } from "@/lib/standing-invoice";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { rememberReturn } from "@/lib/return-to";
+import { thisDeviceCannotRunWallet } from "@/lib/wallet-device";
 
 export const Route = createFileRoute("/wallet")({
   component: WalletPage,
@@ -34,6 +35,7 @@ function WalletPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     setTip(pendingTip());
+    if (thisDeviceCannotRunWallet()) return;
     if (window.crossOriginIsolated) {
       sessionStorage.removeItem("plugin-party-isolate-reload");
       return;

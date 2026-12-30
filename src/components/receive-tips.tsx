@@ -8,6 +8,7 @@ import { isMainnetBoardingAddress } from "@/lib/bitcoin-address";
 import { signInMethodLabel } from "@/lib/account-name";
 import { useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { thisDeviceCannotRunWallet } from "@/lib/wallet-device";
 import type { PayoutKind, PayoutMethod, User } from "@/lib/types";
 
 export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean }) {
@@ -47,6 +48,7 @@ export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean })
     const params = new URLSearchParams(window.location.search);
     if (params.get("wallet") !== "1") return;
     setWalletOpen(true);
+    if (thisDeviceCannotRunWallet()) return;
     if (window.crossOriginIsolated) {
       sessionStorage.removeItem("plugin-party-isolate-reload");
       return;

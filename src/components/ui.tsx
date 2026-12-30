@@ -4,6 +4,7 @@ import type { Category, Daw, Plugin, PriceType } from "@/lib/types";
 import { CATEGORY_LABEL, DAW_LABEL, pluginLines, PRICE_LABEL } from "@/lib/types";
 import { formatFireScore } from "@/lib/ranking";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
+import { proxiedAvatarPath } from "@/lib/avatar-proxy";
 import { cleanUrl } from "@/lib/makers";
 
 export function cn(...parts: Array<string | false | null | undefined>): string {
@@ -17,12 +18,16 @@ function useAssetSrc(path?: string): string | undefined {
       setSrc(undefined);
       return;
     }
+    let next = path;
     if (/^https?:\/\//i.test(path)) {
-      setSrc(path);
-      return;
+      const proxied = window.crossOriginIsolated ? proxiedAvatarPath(path) : null;
+      next = proxied ?? path;
     }
-    const prefix = previewPathPrefix(window.location.hostname, window.location.pathname);
-    setSrc(prefix ? `${prefix}${path.startsWith("/") ? path : `/${path}`}` : path);
+    if (next.startsWith("/")) {
+      const prefix = previewPathPrefix(window.location.hostname, window.location.pathname);
+      if (prefix) next = `${prefix}${next}`;
+    }
+    setSrc(next);
   }, [path]);
   return src;
 }
@@ -135,7 +140,9 @@ export function Avatar({
   className?: string;
 }) {
   const photo = src?.trim();
-  const image = useAssetSrc(photo || blobFor(seed || name));
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [photo]);
+  const image = useAssetSrc((broken ? undefined : photo) || blobFor(seed || name));
   return (
     <span
       className={twMerge(
@@ -144,7 +151,9 @@ export function Avatar({
         className,
       )}
     >
-      {image ? <img src={image} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : null}
+      {image ? (
+        <img src={image} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" onError={() => setBroken(true)} />
+      ) : null}
     </span>
   );
 }

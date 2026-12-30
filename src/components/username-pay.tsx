@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useWallet, useWalletPrepareSend, useWalletSend, useWalletUnlock } from "@lightninglabs/wavelength-react";
 import type { PrepareSendResult } from "@lightninglabs/wavelength-core";
-import { WalletSlot } from "@/components/wallet-slot";
+import { WalletDesktopOnly, WalletSlot } from "@/components/wallet-slot";
 import { GhostButton, PrimaryButton, TextInput } from "@/components/ui";
 import { payableInvoice } from "@/lib/bolt11";
 import { usdRateIsApproximate } from "@/lib/btc-rate";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
+import { thisDeviceCannotRunWallet } from "@/lib/wallet-device";
 import {
   claimBounty,
   createTipRequest,
@@ -46,12 +47,16 @@ export function UsernamePay(props: {
   onCancel?: () => void;
 }) {
   const [isolated, setIsolated] = useState<boolean | null>(null);
+  const [phone, setPhone] = useState(false);
 
   useEffect(() => {
-    setIsolated(window.crossOriginIsolated);
+    const blocked = thisDeviceCannotRunWallet();
+    setPhone(blocked);
+    setIsolated(blocked ? false : window.crossOriginIsolated);
   }, []);
 
   if (isolated === null) return <p className="mt-4 text-sm text-muted">Opening My Wallet…</p>;
+  if (phone) return <div className="mt-4"><WalletDesktopOnly /></div>;
   if (!isolated) {
     return (
       <div className="mt-4">

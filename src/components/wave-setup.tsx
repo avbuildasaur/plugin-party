@@ -7,9 +7,11 @@ import { WalletKeeper } from "@/components/wallet-keeper";
 import { WalletSlot } from "@/components/wallet-slot";
 import { WaveSpend } from "@/components/wave-spend";
 import { MAINNET_ACCOUNT_CAP_SAT, MAINNET_VTXO_CAP_SAT, isMainnetBoardingAddress } from "@/lib/bitcoin-address";
+import { thisPhoneHasWallet, walletScreen } from "@/lib/account-wallet";
 import { formatUsd } from "@/lib/job-board";
 import { boardingAddressesInText, boardingAddressesInTx, boardingPending } from "@/lib/boarding-pending";
 import { saveWaveTip } from "@/lib/remote";
+import { markAccountWallet, readAccountWallet } from "@/lib/standing-invoice";
 import { useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { esploraBaseUrl } from "@/lib/wallet-engine";
@@ -257,33 +259,31 @@ function WalletBalance({ addresses }: { addresses: string[] }) {
         ) : null}
       </div>
       <div className="grid grid-cols-2 border-t-2 border-line">
-        <div className="border-r-2 border-line px-4 py-4 sm:px-5">
+        <div className="min-w-0 border-r-2 border-line px-4 py-4 sm:px-5">
           <p className="flex items-center gap-1 text-xs font-medium uppercase tracking-[0.16em] text-muted">
-            <ArrowDownLeft className="h-3.5 w-3.5 text-lime" aria-hidden />
+            <ArrowDownLeft className="h-3.5 w-3.5 shrink-0 text-lime" aria-hidden />
             Incoming
           </p>
           <p className="mt-1 font-display text-3xl font-bold tabular-nums text-lime">{figuresKnown ? incoming.toLocaleString("en-US") : "—"}</p>
           <p className="mt-1 text-xs text-muted">{figuresKnown ? formatUsd(incoming) : "sats"}</p>
         </div>
-        <div className="px-4 py-4 sm:px-5">
-          <div className="flex items-start justify-between gap-2">
-            <p className="flex items-center gap-1 text-xs font-medium uppercase tracking-[0.16em] text-muted">
-              <ArrowUpRight className="h-3.5 w-3.5 text-tan" aria-hidden />
-              Outgoing
-            </p>
-            <button
-              type="button"
-              onClick={() => void onRefresh()}
-              disabled={refreshPending}
-              className="shrink-0 text-xs font-bold uppercase tracking-[0.12em] text-lime disabled:opacity-40"
-            >
-              {refreshPending ? "…" : "Refresh"}
-            </button>
-          </div>
+        <div className="min-w-0 px-4 py-4 sm:px-5">
+          <p className="flex items-center gap-1 text-xs font-medium uppercase tracking-[0.16em] text-muted">
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-tan" aria-hidden />
+            Outgoing
+          </p>
           <p className="mt-1 font-display text-3xl font-bold tabular-nums">{figuresKnown ? outgoing.toLocaleString("en-US") : "—"}</p>
           <p className="mt-1 text-xs text-muted">{figuresKnown ? formatUsd(outgoing) : "sats"}</p>
         </div>
       </div>
+      <button
+        type="button"
+        onClick={() => void onRefresh()}
+        disabled={refreshPending}
+        className="w-full border-t-2 border-line px-4 py-3 text-center text-xs font-bold uppercase tracking-[0.12em] text-lime disabled:opacity-40"
+      >
+        {refreshPending ? "Refreshing…" : "Refresh"}
+      </button>
       {refreshError || chainError ? (
         <p className="border-t-2 border-line px-4 py-3 text-sm text-tan sm:px-5">Could not refresh the public explorer.</p>
       ) : null}
@@ -438,7 +438,21 @@ function walletErrorText(message: string): string {
   if (/Failed to fetch|tip height|mempool\.staging/i.test(message)) {
     return "The wallet could not reach the bitcoin network. Wait a moment and try again.";
   }
+  if (/already exists|wallet exists/i.test(message)) {
+    return "This phone already has a wallet. Enter its password. The seed is for a phone that does not have the wallet yet.";
+  }
+  if (/runtime has exited|exited during start|worker error|worker stopped/i.test(message)) {
+    return "The wallet stopped before it could be created. Nothing was saved. The password is still here. Tap Create wallet again.";
+  }
   return message;
+}
+
+function shownFailure(logs: readonly { message?: string }[], failure: unknown): string {
+  const message = failure instanceof Error ? failure.message : "The wallet did not start.";
+  const detail = [...logs].reverse().find((entry) => entry.message && entry.message !== message)?.message ?? "";
+  const text = walletErrorText(message);
+  if (!detail || text.includes(detail)) return text;
+  return `${text} ${detail}`;
 }
 
 function seedChecks(words: string[]): number[] {
@@ -454,7 +468,8 @@ function seedChecks(words: string[]): number[] {
 }
 
 function SetupForm({ onClose }: { onClose?: () => void }) {
-  const { phase, error } = useWallet();
+  const { phase, error, start } = useWallet();
+  const engine = useWalletEngine();
   const info = useWalletInfo();
   const { create, createPending, createError } = useWalletCreate();
   const { restore, restorePending, restoreError } = useWalletRestore();
@@ -473,7 +488,25 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
   const [seedFields, setSeedFields] = useState<string[]>(() => blankSeed(12));
   const [address, setAddress] = useState(isMainnetBoardingAddress(existing) ? existing : "");
   const [status, setStatus] = useState("");
+  const [accountWallet, setAccountWallet] = useState<{ known: boolean; address: string; checked: boolean }>({ known: false, address: "", checked: false });
+  const [phoneHasWallet, setPhoneHasWallet] = useState<boolean | null>(null);
+  const [separateWallet, setSeparateWallet] = useState(false);
+  const [booting, setBooting] = useState(false);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
   const checks = useMemo(() => (mnemonic ? seedChecks(mnemonic) : []), [mnemonic]);
+  const localAddress = isMainnetBoardingAddress(existing) ? existing : "";
+  const accountKnown = accountWallet.known || Boolean(localAddress);
+  const accountChecked = accountWallet.checked || Boolean(localAddress);
+  const savedAddress = accountWallet.address || localAddress;
+  const resolved = walletScreen(phase, accountKnown, accountChecked, phoneHasWallet);
+  const heldScreen = useRef(resolved);
+  if (resolved.lead !== "wait") heldScreen.current = resolved;
+  const screen = booting && resolved.lead === "wait" ? heldScreen.current : resolved;
+  const runtimeDown = phase === "error" || phase === "stopped";
+  const showRestore = restoring && !mnemonic && phase !== "ready" && phase !== "syncing";
+  const showCreate = screen.offerCreate && !showRestore && !mnemonic && (!screen.differentWallet || separateWallet);
+  const showUnlock = screen.offerUnlock && !showRestore && !mnemonic && !separateWallet;
 
   useEffect(() => {
     if (isMainnetBoardingAddress(existing)) setAddress(existing);
@@ -492,6 +525,34 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    let live = true;
+    void readAccountWallet(user.id).then((record) => {
+      if (!live) return;
+      setAccountWallet({ known: record.known, address: record.address, checked: true });
+    });
+    return () => {
+      live = false;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    let live = true;
+    void thisPhoneHasWallet().then((found) => {
+      if (live) setPhoneHasWallet(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    if (phase !== "locked" && phase !== "ready" && phase !== "syncing") return;
+    void markAccountWallet(user.id);
+  }, [user, phase]);
   const seedMatches = Boolean(
     mnemonic && checks.length > 0 && checks.every((index) => (answers[index] ?? "").trim().toLowerCase() === mnemonic[index]?.toLowerCase()),
   );
@@ -524,9 +585,34 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
         item.id === user.id ? { ...item, tipAddress: nextAddress, tippingEnabled: true } : item,
       ),
     }));
+    setAccountWallet((current) => ({ ...current, known: true, address: nextAddress, checked: true }));
+    void markAccountWallet(user.id);
     setMnemonic(null);
     setAnswers({});
     setStatus("Tipping is on. This address stays on your profile.");
+  }
+
+  async function bootRuntime(force = false) {
+    const current = phaseRef.current;
+    const up = current === "needsWallet" || current === "locked" || current === "ready" || current === "syncing" || current === "restoring";
+    if (up && !force) return;
+    setBooting(true);
+    try {
+      await start();
+    } finally {
+      setBooting(false);
+    }
+  }
+
+  async function withRuntime<T>(run: () => Promise<T>): Promise<T> {
+    await bootRuntime();
+    try {
+      return await run();
+    } catch (failure) {
+      if (!(failure instanceof Error) || !/runtime has exited|exited during start|worker error|worker stopped/i.test(failure.message)) throw failure;
+      await bootRuntime(true);
+      return await run();
+    }
   }
 
   async function onCreate() {
@@ -539,18 +625,29 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
       setStatus("Those passwords don't match.");
       return;
     }
-    const result = await create({ password });
-    if (!result.mnemonic?.length) {
-      setStatus("The wallet did not return a seed. It was not saved here, and there is no address yet.");
-      return;
+    setStatus("Creating the wallet on this phone…");
+    try {
+      const result = await withRuntime(() => create({ password }));
+      if (!result.mnemonic?.length) {
+        setStatus("The wallet did not return a seed. Nothing was saved, and there is no address yet.");
+        return;
+      }
+      setMnemonic(result.mnemonic);
+      setKept(false);
+      setAnswers({});
+      if (user) {
+        setAccountWallet((current) => ({ ...current, known: true, checked: true }));
+        void markAccountWallet(user.id);
+      }
+      setStatus("");
+    } catch (failure) {
+      setStatus(shownFailure(engine.getSnapshot().logs, failure));
     }
-    setMnemonic(result.mnemonic);
-    setKept(false);
-    setAnswers({});
   }
 
   function openRestore() {
     setRestoring(true);
+    setSeparateWallet(false);
     setRestoreStep("words");
     setSeedLength(12);
     setSeedFields(blankSeed(12));
@@ -612,13 +709,18 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
       return;
     }
     try {
-      await restore({ password, mnemonic: words, recoverState: true });
+      await withRuntime(() => restore({ password, mnemonic: words, recoverState: true }));
       setSeedFields(blankSeed(seedLength));
       setPassword("");
       setConfirm("");
       setRestoring(false);
       setRestoreStep("words");
-      setStatus("Wallet restored in this browser. The seed was not saved by Plugin Party. Check the balance below once the search finishes.");
+      setSeparateWallet(false);
+      if (user) {
+        setAccountWallet((current) => ({ ...current, known: true, checked: true }));
+        void markAccountWallet(user.id);
+      }
+      setStatus("This phone now has the same wallet as the account. The seed was not saved. The password only unlocks it on this phone. The balance fills in as it is found.");
     } catch (restoreFailure) {
       setStatus(restoreFailure instanceof Error ? walletErrorText(restoreFailure.message) : "That seed did not restore a wallet.");
     }
@@ -626,7 +728,11 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
 
   async function onUnlock() {
     setStatus("");
-    await unlock({ password });
+    try {
+      await withRuntime(() => unlock({ password }));
+    } catch {
+      return;
+    }
   }
 
   async function onDeposit() {
@@ -655,16 +761,78 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
       <RecoveryBanner />
       {phase === "ready" || phase === "syncing" || phase === "restoring" ? <WalletActivity /> : null}
       {networkKnown && !onMainnet ? <p className="mt-4 text-sm text-tan">This wallet is not running on mainnet. Receiving and sending are turned off.</p> : null}
-      {phase === "needsWallet" && !mnemonic && !restoring ? (
-        <p className="mt-4 text-sm leading-relaxed text-muted">
-          Pick a password, and store the seed somewhere safe. It is shown once. Plugin Party never stores it, never holds the keys, and cannot recover it. Tips sent here go to this wallet that you own through your key, not through Plugin Party or any other Intermediary. If you'd rather use something else, close this and add a link, handle, or address on your profile.
+      {phase === "loading" || phase === "runtimeReady" || phase === "starting" || (phase === "needsWallet" && !accountChecked) ? (
+        <p className="mt-4 text-sm text-muted">{phase === "needsWallet" ? "Checking whether this account already has a wallet…" : "Starting the wallet…"}</p>
+      ) : null}
+      {phase === "syncing" ? <p className="mt-4 text-sm text-muted">Syncing with the network…</p> : null}
+      {phase === "stopped" && !accountKnown ? <p className="mt-4 text-sm text-muted">Wallet stopped.</p> : null}
+      {phase === "error" && error ? <p className="mt-4 text-sm text-tan">{error.message}</p> : null}
+      {(phase === "error" || phase === "stopped") && phoneHasWallet !== null && !mnemonic ? (
+        <p className="mt-4 text-sm leading-relaxed text-fg">
+          {phoneHasWallet
+            ? "This phone has a wallet saved on it."
+            : accountKnown
+              ? "This account has a wallet. This phone does not."
+              : accountChecked
+                ? "This phone does not have a wallet saved on it, and this account does not have one yet."
+                : "This phone does not have a wallet saved on it."}
+          {phoneHasWallet ? " Enter the password you chose on this phone." : accountKnown ? " Restore it with the seed. A private window counts as a different phone." : ""}
         </p>
       ) : null}
-      {phase === "loading" || phase === "runtimeReady" || phase === "starting" ? <p className="mt-4 text-sm text-muted">Starting the wallet…</p> : null}
-      {phase === "syncing" ? <p className="mt-4 text-sm text-muted">Syncing with the network…</p> : null}
-      {phase === "stopped" ? <p className="mt-4 text-sm text-muted">Wallet stopped.</p> : null}
-      {phase === "error" && error ? <p className="mt-4 text-sm text-tan">{error.message}</p> : null}
-      {phase === "needsWallet" && !mnemonic && !restoring ? (
+      {savedAddress && !mnemonic && phase !== "ready" ? (
+        <p className="mt-4 break-all text-sm leading-relaxed text-muted">
+          The receive address on this account is <span className="font-semibold text-fg">{savedAddress}</span>.
+        </p>
+      ) : null}
+      {screen.lead === "create" && !showRestore && !mnemonic ? (
+        <p className="mt-4 text-sm leading-relaxed text-muted">
+          This account does not have a wallet yet. Pick a password for this phone, and store the seed somewhere safe. It is shown once. Signing in on another phone does not bring the wallet with you. A private window counts as another phone. Plugin Party never stores the seed. If you already created a wallet somewhere else, restore it with the seed instead of creating a second one.
+        </p>
+      ) : null}
+      {screen.lead === "restore" && !showRestore && !mnemonic && !separateWallet ? (
+        <div className="mt-4 flex flex-col gap-3">
+          <p className="text-sm leading-relaxed text-muted">
+            {phase === "needsWallet"
+              ? "This account already has a wallet. This phone does not have it yet. A private window counts as a different phone, and it does not have it either."
+              : "This account already has a wallet. This phone could not open its local copy."}
+            {" "}
+            Restore it with the seed. That puts the same funds and the same address on this phone. The password you pick only locks it here. Do not create a new wallet unless that seed is gone.
+          </p>
+          <PrimaryButton type="button" onClick={openRestore}>
+            Restore with the seed
+          </PrimaryButton>
+        </div>
+      ) : null}
+      {screen.differentWallet && !separateWallet && !showRestore && !mnemonic ? (
+        <button
+          type="button"
+          className="mt-4 text-left text-sm font-semibold text-lime"
+          onClick={() => {
+            setSeparateWallet(true);
+            setStatus("");
+          }}
+        >
+          Create a different wallet
+        </button>
+      ) : null}
+      {separateWallet && !showRestore && !mnemonic ? (
+        <div className="mt-4 flex flex-col gap-3">
+          <p className="text-sm leading-relaxed text-tan">
+            A new wallet is a different wallet. It will not contain the funds from the seed you already have. The address on this account stays as it is until you publish a new one. Only do this if the old seed is gone.
+          </p>
+          <button
+            type="button"
+            className="text-left text-sm font-semibold text-lime"
+            onClick={() => {
+              setSeparateWallet(false);
+              setStatus("");
+            }}
+          >
+            Back to the wallet on this account
+          </button>
+        </div>
+      ) : null}
+      {showCreate ? (
         <form
           className="mt-4 flex flex-col gap-3"
           onSubmit={(event) => {
@@ -672,20 +840,25 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
             void onCreate();
           }}
         >
-          <TextInput type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" aria-label="Password" autoComplete="new-password" />
+          <TextInput type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password for this phone" aria-label="Password for this phone" autoComplete="new-password" />
           <TextInput type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} placeholder="Confirm password" aria-label="Confirm password" autoComplete="new-password" />
-          <PrimaryButton type="submit" disabled={createPending || (networkKnown && !onMainnet)}>
-            {createPending ? "Creating…" : "Create wallet"}
+          <PrimaryButton type="submit" disabled={booting || createPending || (networkKnown && !onMainnet)}>
+            {booting || createPending ? "Creating…" : separateWallet ? "Create a different wallet" : "Create wallet"}
           </PrimaryButton>
-          <button type="button" className="text-left text-sm font-semibold text-lime" onClick={openRestore}>
-            I already have a seed
-          </button>
+          {status ? <p className="text-sm leading-relaxed text-tan">{status}</p> : null}
+          {!separateWallet ? (
+            <button type="button" className="text-left text-sm font-semibold text-lime" onClick={openRestore}>
+              I already have a seed
+            </button>
+          ) : null}
         </form>
       ) : null}
-      {phase === "needsWallet" && restoring && !mnemonic && restoreStep === "words" ? (
+      {showRestore && restoreStep === "words" ? (
         <form className="mt-4 flex flex-col gap-3" onSubmit={onSeedContinue}>
           <p className="text-sm leading-relaxed text-muted">
-            Enter each word in its own box, in order. You can paste the whole seed into the first box. The password comes after this, not on this screen. Plugin Party does not keep the words.
+            {accountKnown
+              ? "Enter the seed for the wallet on this account, in order. This phone then holds the same funds and the same address. A private window needs this too. You can paste the whole seed into the first box. Plugin Party does not keep the words."
+              : "Enter each word in its own box, in order. You can paste the whole seed into the first box. The password comes after this, not on this screen. Plugin Party does not keep the words."}
           </p>
           <div className="flex flex-wrap gap-2">
             {SEED_LENGTHS.map((length) => (
@@ -739,13 +912,14 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
               setRestoring(false);
               setSeedFields(blankSeed(12));
               setStatus("");
+              if (accountKnown) setSeparateWallet(true);
             }}
           >
-            Create a new wallet instead
+            {accountKnown ? "Create a different wallet instead" : "Create a new wallet instead"}
           </button>
         </form>
       ) : null}
-      {phase === "needsWallet" && restoring && !mnemonic && restoreStep === "password" ? (
+      {showRestore && restoreStep === "password" ? (
         <form
           className="mt-4 flex flex-col gap-3"
           onSubmit={(event) => {
@@ -754,12 +928,12 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
           }}
         >
           <p className="text-sm leading-relaxed text-muted">
-            Choose a password for this browser. It only locks the wallet on this device. It is not the seed, and Plugin Party does not keep it.
+            Choose a password for this phone only. It locks the wallet on this device. It is not the seed, it will not unlock any other phone, and Plugin Party does not keep it.
           </p>
           <TextInput type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="New password for this browser" aria-label="New password for this browser" autoComplete="new-password" />
           <TextInput type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} placeholder="Confirm password" aria-label="Confirm password" autoComplete="new-password" />
-          <PrimaryButton type="submit" disabled={restorePending || (networkKnown && !onMainnet)}>
-            {restorePending ? "Restoring…" : "Restore wallet"}
+          <PrimaryButton type="submit" disabled={booting || restorePending || (networkKnown && !onMainnet)}>
+            {booting || restorePending ? "Restoring…" : "Restore wallet"}
           </PrimaryButton>
           <button
             type="button"
@@ -779,7 +953,9 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
         <div className="mt-4">
           <p className="text-sm font-semibold">Save this seed</p>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Write these words down, in order, somewhere that is not Plugin Party. Do not close this page until the word check passes. This is the only time the seed is shown. If you close it now, the seed is gone and nobody can recover the wallet, including Plugin Party.
+            {separateWallet
+              ? "This is a new wallet, not the one already on the account. Write these words down, in order, somewhere that is not Plugin Party. The old funds stay with the old seed. This is the only time these words are shown."
+              : "Write these words down, in order, somewhere that is not Plugin Party. Do not close this page until the word check passes. This is the only time the seed is shown. Another phone, including a private window, needs these words to open the same wallet. If you close this now, the seed is gone and nobody can recover the wallet, including Plugin Party."}
           </p>
           <ol className="mt-3 grid grid-cols-2 gap-2 text-sm">
             {mnemonic.map((word, index) => (
@@ -814,7 +990,7 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
           </PrimaryButton>
         </div>
       ) : null}
-      {phase === "locked" ? (
+      {showUnlock ? (
         <form
           className="mt-4 flex flex-col gap-3"
           onSubmit={(event) => {
@@ -822,14 +998,29 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
             void onUnlock();
           }}
         >
-          <p className="text-sm leading-relaxed text-muted">This browser already has a bitcoin wallet. Enter its password to use the same one.</p>
           <p className="text-sm leading-relaxed text-muted">
-            This is the mainnet wallet. A practice wallet from earlier is stored separately and this password does not open it. If you forgot this password, the seed is the only way back. Remove this site's saved data, open setup again, and choose restore. If the seed is gone too, the funds are gone.
+            {phase === "locked" || phoneHasWallet === true
+              ? "This phone has the wallet. Enter the password you chose for this phone. That password does not travel with the account, and it will not work on another phone."
+              : "If you set this wallet up on this phone, enter its password. If this is a new phone or a private window, restore the same wallet with the seed."}
           </p>
+          {phase === "locked" ? (
+            <p className="text-sm leading-relaxed text-muted">
+              This is the mainnet wallet. A practice wallet from earlier is stored separately and this password does not open it. If you forgot this password, restore the same wallet with the seed. The new password only locks this phone. If the seed is gone too, the funds are gone.
+            </p>
+          ) : runtimeDown ? (
+            <button type="button" className="text-left text-sm font-semibold text-lime" onClick={() => window.location.reload()}>
+              Try again
+            </button>
+          ) : null}
           <TextInput type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" aria-label="Password" autoComplete="current-password" />
-          <PrimaryButton type="submit" disabled={unlockPending}>
-            {unlockPending ? "Unlocking…" : "Unlock wallet"}
+          <PrimaryButton type="submit" disabled={booting || unlockPending}>
+            {booting || unlockPending ? "Unlocking…" : "Unlock wallet"}
           </PrimaryButton>
+          {screen.offerRestore && screen.lead !== "restore" ? (
+            <button type="button" className="text-left text-sm font-semibold text-lime" onClick={openRestore}>
+              Restore with the seed
+            </button>
+          ) : null}
         </form>
       ) : null}
       {phase === "ready" && !mnemonic ? (

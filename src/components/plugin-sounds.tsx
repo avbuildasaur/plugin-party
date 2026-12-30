@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { supabase } from "@/lib/supabase";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { ThemedAudio } from "@/components/themed-audio";
-import { cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
+import { cn, FieldLabel, LimitWarning, PrimaryButton, TextInput } from "@/components/ui";
 import { UpvoteButton } from "@/components/upvote";
 import { TipButton } from "@/components/tip-button";
 import { useParty } from "@/lib/store";
@@ -11,6 +11,7 @@ import { isMockAccount } from "@/lib/mock-accounts";
 import type { Category } from "@/lib/types";
 import { clipDuration, listUtilityClips, saveUtilityClip, utilityClipUrl, type UtilityClip } from "@/lib/utility-clips";
 import { clipPublicUrl, isAccountId, uploadClipFile } from "@/lib/remote";
+import { GUIDE_BODY_CAP, GUIDE_TITLE_CAP, NOTE_CAP } from "@/lib/profile-meta";
 import { encodePostTarget, notifyFollowers } from "@/lib/notifications";
 import { rememberReturn } from "@/lib/return-to";
 
@@ -221,10 +222,11 @@ function UtilityUse({
             <textarea
               id="plugin-note"
               value={note}
-              onChange={(event) => setNote(event.target.value)}
-              maxLength={2000}
+              onChange={(event) => setNote(event.target.value.slice(0, NOTE_CAP))}
+              maxLength={NOTE_CAP}
               className="min-h-28 w-full border-2 border-line bg-bg px-3 py-2 text-sm leading-relaxed text-fg"
             />
+            <LimitWarning reached={note.length >= NOTE_CAP} message="Notes stop at 2,000 characters." />
             <PrimaryButton type="submit" disabled={!note.trim()} className="self-start">
               Post note
             </PrimaryButton>
@@ -273,17 +275,19 @@ function UtilityUse({
             <TextInput
               id="guide-title"
               value={guideTitle}
-              maxLength={120}
-              onChange={(event) => setGuideTitle(event.target.value)}
+              maxLength={GUIDE_TITLE_CAP}
+              onChange={(event) => setGuideTitle(event.target.value.slice(0, GUIDE_TITLE_CAP))}
             />
+            <LimitWarning reached={guideTitle.length >= GUIDE_TITLE_CAP} message="Titles stop at 120 characters." />
             <FieldLabel htmlFor="guide-body">Guide</FieldLabel>
             <textarea
               id="guide-body"
               value={guideBody}
-              maxLength={2000}
-              onChange={(event) => setGuideBody(event.target.value)}
+              maxLength={GUIDE_BODY_CAP}
+              onChange={(event) => setGuideBody(event.target.value.slice(0, GUIDE_BODY_CAP))}
               className="min-h-72 w-full border-2 border-line bg-bg px-3 py-3 text-base leading-relaxed text-fg"
             />
+            <LimitWarning reached={guideBody.length >= GUIDE_BODY_CAP} message="Guides stop at 2,000 characters." />
             <PrimaryButton type="submit" disabled={!guideTitle.trim() || !guideBody.trim()} className="self-start">
               Publish guide
             </PrimaryButton>

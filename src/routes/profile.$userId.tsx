@@ -3,7 +3,7 @@ import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { Shell, AccountLinks } from "@/components/shell";
 import { SolanaTip } from "@/components/solana-tip";
 import { ReceiveTips } from "@/components/receive-tips";
-import { Avatar, cn, FieldLabel, PrimaryButton, TextInput } from "@/components/ui";
+import { Avatar, cn, FieldLabel, LimitWarning, PrimaryButton, TextInput } from "@/components/ui";
 import { isRealProfile, uploadAvatar } from "@/lib/remote";
 import { contributorPoints, totalRanked } from "@/lib/social";
 import { useParty } from "@/lib/store";
@@ -526,12 +526,13 @@ function ProfileHeader({
             <textarea
               id="profile-bio"
               value={bio}
-              onChange={(event) => setBio(event.target.value)}
+              onChange={(event) => setBio(event.target.value.slice(0, 500))}
               rows={3}
               maxLength={500}
               placeholder="What you make, and what you're into"
               className="w-full border-2 border-line bg-bg px-3 py-2 text-sm text-fg"
             />
+            <LimitWarning reached={bio.length >= 500} message="Bios stop at 500 characters." />
             <div className="mt-3">
               <FieldLabel htmlFor="profile-link">Music link</FieldLabel>
               <TextInput

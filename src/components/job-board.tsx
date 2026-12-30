@@ -3,7 +3,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { TipQr } from "@/components/tip-qr";
 import { ThemedAudio } from "@/components/themed-audio";
-import { Avatar, cn, FieldLabel, GhostButton, Pill, PrimaryButton, TextInput } from "@/components/ui";
+import { Avatar, cn, FieldLabel, GhostButton, LimitWarning, Pill, PrimaryButton, TextInput } from "@/components/ui";
 import {
   formatBounty,
   onAutoList,
@@ -271,6 +271,7 @@ function Composer({
         aria-label="Message"
         className={fieldClass}
       />
+      <LimitWarning reached={body.length >= 2000} message="Messages stop at 2,000 characters." />
       <input
         ref={fileRef}
         type="file"
@@ -859,6 +860,7 @@ function PostDialog({ actor, existing, onClose }: { actor: BoardActor; existing?
             placeholder="The autotune on a 4 bar section of my song is off."
             className={fieldClass}
           />
+          <LimitWarning reached={problem.length >= 400} message="The ask stops at 400 characters." />
         </div>
         <div className="mt-3">
           <FieldLabel htmlFor="job-work">What needs to be done</FieldLabel>
@@ -871,6 +873,7 @@ function PostDialog({ actor, existing, onClose }: { actor: BoardActor; existing?
             placeholder="I included the beat and the vocal. Fix the autotune on the vocal file: correct key, nice tone."
             className={fieldClass}
           />
+          <LimitWarning reached={work.length >= 400} message="The work stops at 400 characters." />
         </div>
         <div className="mt-3">
           <FieldLabel htmlFor="job-done">Completion Criteria</FieldLabel>
@@ -883,6 +886,7 @@ function PostDialog({ actor, existing, onClose }: { actor: BoardActor; existing?
             placeholder="Send back an updated vocal I can drop in place of that original 4 bar section."
             className={fieldClass}
           />
+          <LimitWarning reached={done.length >= 400} message="The completion criteria stop at 400 characters." />
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div>

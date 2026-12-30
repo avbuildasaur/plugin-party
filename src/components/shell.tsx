@@ -11,7 +11,7 @@ import { rememberReturn, takeReturn } from "@/lib/return-to";
 import { subscribeBtcRate } from "@/lib/btc-rate";
 import { useJobBoard } from "@/lib/job-board";
 import { decodePostTarget, describeNotice, loadNotices, markNoticesRead, type Notice } from "@/lib/notifications";
-import { Avatar, cn, PrimaryButton, TextInput } from "./ui";
+import { Avatar, cn, LimitWarning, PrimaryButton, TextInput } from "./ui";
 
 const NAV = [
   { to: "/jobs", label: "Job Board", short: "Jobs", icon: Briefcase, exact: false },
@@ -60,6 +60,7 @@ function UsernamePrompt({ onSave }: { onSave: (name: string) => Promise<string |
           onChange={(event) => setValue(event.target.value)}
           className="mt-2"
         />
+        <LimitWarning reached={value.length >= 24} message="Usernames stop at 24 characters." />
         {error ? <p className="mt-2 text-sm text-tan">{error}</p> : null}
         <PrimaryButton type="submit" className="mt-4" disabled={saving}>
           {saving ? "Saving…" : "Save username"}

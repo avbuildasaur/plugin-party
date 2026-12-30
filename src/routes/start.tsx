@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { Shell } from "@/components/shell";
-import { GhostButton, PluginArt, PrimaryButton, TextInput, cn } from "@/components/ui";
+import { GhostButton, LimitWarning, PluginArt, PrimaryButton, TextInput, cn } from "@/components/ui";
 import { markStarted, savePending } from "@/lib/start";
 import { savePickedPlugins, upsertProfile } from "@/lib/remote";
 import { currentUser, useParty } from "@/lib/store";
@@ -210,12 +210,13 @@ function StartPage() {
             <textarea
               id="start-note"
               value={note}
-              onChange={(event) => setNote(event.target.value)}
+              onChange={(event) => setNote(event.target.value.slice(0, 280))}
               maxLength={280}
               rows={3}
               placeholder="I leave this on the vocal bus because…"
               className="mt-2 w-full border-2 border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted"
             />
+            <LimitWarning reached={note.length >= 280} message="Notes stop at 280 characters." />
             <p className="mt-1 text-xs text-muted">Short is fine.</p>
             <div className="mt-5 flex flex-wrap gap-3">
               <PrimaryButton type="button" disabled={!note.trim() || !notePlugin || saving} onClick={() => void finish(true)}>

@@ -5,6 +5,7 @@ import { rankingVoteId, localDay, superCastId, superFireId } from "./social";
 import { blankRankings, CATEGORIES, type Category, type Daw, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type PriceFilter, type PriceType, type User, type Vote } from "./types";
 import type { SongDay } from "./song-day";
 import { CLIP_TITLE_CAP, GUIDE_BODY_CAP, GUIDE_TITLE_CAP, NOTE_CAP, capText } from "./profile-meta";
+import { mergePendingPosts, mergePendingVotes } from "./pending-posts";
 import {
   isAccountId,
   removeFriendship,
@@ -122,6 +123,15 @@ function partyView(
   };
 }
 
+function withPendingPosts<T extends ReturnType<typeof partyView>>(current: { pluginNotes: PluginNote[]; pluginGuides: PluginGuide[]; pluginClips: PluginClipPost[]; votes: Vote[] }, view: T) {
+  const pluginNotes = mergePendingPosts(current.pluginNotes, view.pluginNotes);
+  const pluginGuides = mergePendingPosts(current.pluginGuides, view.pluginGuides);
+  const pluginClips = mergePendingPosts(current.pluginClips, view.pluginClips);
+  const remoteIds = new Set([...view.pluginNotes, ...view.pluginGuides, ...view.pluginClips].map((item) => item.id));
+  const pendingIds = new Set([...pluginNotes, ...pluginGuides, ...pluginClips].filter((item) => !remoteIds.has(item.id)).map((item) => item.id));
+  return { ...view, pluginNotes, pluginGuides, pluginClips, votes: mergePendingVotes(current.votes, view.votes, pendingIds) };
+}
+
 export const useParty = create<PartyState>()(
   // The server is the source of truth. Persisted state is a cache and is replaced by refreshFromServer.
   persist(
@@ -170,7 +180,7 @@ export const useParty = create<PartyState>()(
         const signedInId = profile && isAccountId(profile.id) ? profile.id : null;
         const first = await fetchParty();
         if (!first || ticket !== refreshTicket) return;
-        set({ ...partyView(first, signedInId), profilesLoaded: true });
+        set((current) => ({ ...withPendingPosts(current, partyView(first, signedInId)), profilesLoaded: true }));
         if (!signedInId || ticket !== refreshTicket) return;
         await upsertProfile({
           id: signedInId,
@@ -184,7 +194,7 @@ export const useParty = create<PartyState>()(
         if (ticket !== refreshTicket) return;
         const snap = await fetchParty();
         if (!snap || ticket !== refreshTicket) return;
-        set({ ...partyView(snap, signedInId), profilesLoaded: true });
+        set((current) => ({ ...withPendingPosts(current, partyView(snap, signedInId)), profilesLoaded: true }));
       },
       setActiveCategory: (category) => set({ activeCategory: category }),
       setPriceFilter: (filter) => set({ priceFilter: filter }),

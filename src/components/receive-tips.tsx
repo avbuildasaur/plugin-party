@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { PayCode } from "@/components/tip-qr";
-import { FieldLabel, GhostButton, PrimaryButton, TextInput } from "@/components/ui";
+import { FieldLabel, GhostButton, LimitWarning, PrimaryButton, TextInput } from "@/components/ui";
 import { payTargets, payoutDestination } from "@/lib/payouts";
 import { savePayouts } from "@/lib/remote";
 import { isSolanaAddress, solanaAddressFromAccount } from "@/lib/solana";
@@ -245,7 +245,8 @@ export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean })
             {kind === "other" ? (
               <div>
                 <FieldLabel htmlFor="pay-label">Name</FieldLabel>
-                <TextInput id="pay-label" value={label} onChange={(event) => setLabel(event.target.value)} placeholder="USDC, PayPal, bank link" maxLength={32} />
+                <TextInput id="pay-label" value={label} onChange={(event) => setLabel(event.target.value.slice(0, 32))} placeholder="USDC, PayPal, bank link" maxLength={32} />
+                <LimitWarning reached={label.length >= 32} message="Names stop at 32 characters." />
               </div>
             ) : null}
             <div className={kind === "other" ? "sm:col-span-2" : ""}>
@@ -257,6 +258,7 @@ export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean })
                 placeholder={kind === "venmo" ? "@name or https://venmo.com/u/name" : kind === "cashapp" ? "$name or https://cash.app/$name" : "https://… or an address"}
                 maxLength={180}
               />
+              <LimitWarning reached={detail.length >= 180} message="Handles stop at 180 characters." />
             </div>
           </div>
           <PrimaryButton type="button" className="mt-3" disabled={busy} onClick={addMethod}>

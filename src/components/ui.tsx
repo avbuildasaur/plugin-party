@@ -238,6 +238,15 @@ export function MakerLink({ plugin, className }: { plugin: Plugin; className?: s
   );
 }
 
+export function LimitWarning({ reached, message }: { reached: boolean; message: string }) {
+  if (!reached) return null;
+  return (
+    <p className="text-xs font-medium text-tan" role="status">
+      {message}
+    </p>
+  );
+}
+
 export function ScoreMeter({ elo }: { elo: number }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

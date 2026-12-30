@@ -4,6 +4,7 @@ import { BTC_USD_FALLBACK, readBtcUsd, rememberBtcUsd, satsFromUsdAt, testingRes
 import { BIO_CAP, capText, profileColumnsAfterError, profileFromRow, readProfileMeta, writeProfileMeta } from "./profile-meta.ts";
 import { SAVE_FAILED, isTransportError, producerSaveError } from "./save-error.ts";
 import { encodePays } from "./payouts.ts";
+import { mergePendingPosts } from "./pending-posts.ts";
 
 test("an old bio mark still shows the tip address when the column is empty", () => {
   const bio = writeProfileMeta({
@@ -86,4 +87,19 @@ test("a denied new column keeps the bio that holds the join time", () => {
   assert.equal(named?.includes("bio"), true);
   assert.equal(named?.includes("joined_at"), true);
   assert.equal(named?.includes("username"), false);
+});
+
+test("a note posted during a refresh stays on screen", () => {
+  const now = 1_000_000;
+  const pending = { id: "new", createdAt: now - 1_000, body: "x".repeat(2000) };
+  const kept = mergePendingPosts(
+    [{ id: "old", createdAt: now - 10 * 60 * 1000 }, pending],
+    [{ id: "server", createdAt: now - 5_000 }],
+    now,
+  );
+  assert.deepEqual(
+    kept.map((item) => item.id),
+    ["new", "server"],
+  );
+  assert.equal(mergePendingPosts([pending], [pending], now).length, 1);
 });

@@ -12,9 +12,9 @@ import type {
   RankEntry,
   User,
   Vote,
-} from "./types";
-import { CATEGORIES } from "./types";
-import { formatFireScore } from "./ranking";
+} from "./types.ts";
+import { CATEGORIES } from "./types.ts";
+import { formatFireScore } from "./ranking.ts";
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const MONTH = 30 * 24 * 60 * 60 * 1000;

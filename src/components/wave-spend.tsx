@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useWalletBalance, useWalletPrepareSend, useWalletRecovery, useWalletSend } from "@lightninglabs/wavelength-react";
 import type { PrepareSendResult } from "@lightninglabs/wavelength-core";
+import { usdRateIsApproximate } from "@/lib/btc-rate";
 import { FieldLabel, GhostButton, PrimaryButton, TextInput } from "@/components/ui";
 import {
   MAINNET_VTXO_CAP_SAT,
@@ -43,7 +44,12 @@ function QuoteReview({
       <p className="mt-2 text-sm leading-relaxed">Amount: {quote.amountSat.toLocaleString("en-US")} sats</p>
       <p className="text-sm leading-relaxed">Fee: {fee}</p>
       {quote.totalOutflowKnown ? <p className="text-sm leading-relaxed">Leaves this wallet: {quote.expectedTotalOutflowSat.toLocaleString("en-US")} sats</p> : null}
-      {quote.destinationSummary ? <p className="mt-1 break-all text-sm leading-relaxed text-muted">{quote.destinationSummary}</p> : null}
+      {quote.destinationSummary ? (
+        <p className="mt-1 break-all text-sm leading-relaxed text-muted">
+          {quote.destinationSummary}
+          {usdRateIsApproximate() ? " Approximate." : ""}
+        </p>
+      ) : null}
       {quote.warning ? <p className="mt-2 text-sm leading-relaxed text-tan">{quote.warning}</p> : null}
       {!fresh ? <p className="mt-2 text-sm text-tan">This quote expired. Review the payment again.</p> : null}
       {tooLarge ? <p className="mt-2 text-sm text-tan">This payment is above {MAINNET_VTXO_CAP_SAT.toLocaleString("en-US")} sats, so it was not sent.</p> : null}

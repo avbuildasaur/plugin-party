@@ -267,7 +267,7 @@ function Composer({
         onChange={(event) => setBody(event.target.value)}
         placeholder={placeholder}
         rows={3}
-        maxLength={500}
+        maxLength={2000}
         aria-label="Message"
         className={fieldClass}
       />

@@ -49,7 +49,9 @@ revoke all on table public.jobs from anon, authenticated;
 revoke all on table public.job_threads from anon, authenticated;
 revoke all on table public.job_messages from anon, authenticated;
 
-grant select on public.jobs, public.job_threads, public.job_messages to anon, authenticated;
+grant select on public.jobs to anon, authenticated;
+revoke select on public.job_threads, public.job_messages from anon;
+grant select on public.job_threads, public.job_messages to authenticated;
 grant insert, update, delete on public.jobs to authenticated;
 grant insert, update, delete on public.job_threads to authenticated;
 grant insert, delete on public.job_messages to authenticated;
@@ -57,8 +59,44 @@ grant insert, delete on public.job_messages to authenticated;
 drop policy if exists jobs_read on public.jobs;
 drop policy if exists jobs_insert on public.jobs;
 drop policy if exists jobs_update on public.jobs;
+
+create or replace function public.write_allowed(bucket text, cap int)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  n int := 0;
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    return false;
+  end if;
+  if bucket = 'notes' then
+    select count(*) into n from public.notes where user_id = uid and created_at > now() - interval '10 minutes';
+  elsif bucket = 'guides' then
+    select count(*) into n from public.guides where user_id = uid and created_at > now() - interval '10 minutes';
+  elsif bucket = 'gas' then
+    select count(*) into n from public.gas where voter_id = uid and created_at > now() - interval '10 minutes';
+  elsif bucket = 'jobs' then
+    select count(*) into n from public.jobs where poster_id = uid and created_at > now() - interval '10 minutes';
+  elsif bucket = 'job_messages' then
+    select count(*) into n from public.job_messages where author_id = uid and created_at > now() - interval '10 minutes';
+  else
+    return false;
+  end if;
+  return n < cap;
+end;
+$$;
+
+revoke all on function public.write_allowed(text, int) from public, anon;
+grant execute on function public.write_allowed(text, int) to authenticated;
+
 create policy jobs_read on public.jobs for select using (true);
-create policy jobs_insert on public.jobs for insert with check (auth.uid() = poster_id);
+create policy jobs_insert on public.jobs for insert to authenticated
+  with check (auth.uid() = poster_id and public.write_allowed('jobs', 10));
 create policy jobs_update on public.jobs for update
   using (auth.uid() = poster_id or auth.uid() = assignee_id or status = 'open')
   with check (auth.uid() = poster_id or auth.uid() = assignee_id);
@@ -82,7 +120,13 @@ create policy job_messages_delete on public.job_messages for delete
 drop policy if exists job_threads_read on public.job_threads;
 drop policy if exists job_threads_insert on public.job_threads;
 drop policy if exists job_threads_update on public.job_threads;
-create policy job_threads_read on public.job_threads for select using (true);
+create policy job_threads_read on public.job_threads for select to authenticated using (
+  auth.uid() = worker_id
+  or exists (
+    select 1 from public.jobs j
+    where j.id = job_id and j.poster_id = auth.uid()
+  )
+);
 create policy job_threads_insert on public.job_threads for insert with check (auth.uid() = worker_id);
 create policy job_threads_update on public.job_threads for update
   using (
@@ -96,8 +140,64 @@ create policy job_threads_update on public.job_threads for update
 
 drop policy if exists job_messages_read on public.job_messages;
 drop policy if exists job_messages_insert on public.job_messages;
-create policy job_messages_read on public.job_messages for select using (true);
-create policy job_messages_insert on public.job_messages for insert with check (auth.uid() = author_id);
+create policy job_messages_read on public.job_messages for select to authenticated using (
+  exists (
+    select 1 from public.job_threads t
+    join public.jobs j on j.id = t.job_id
+    where t.id = thread_id
+      and (t.worker_id = auth.uid() or j.poster_id = auth.uid())
+  )
+);
+create policy job_messages_insert on public.job_messages for insert to authenticated
+  with check (auth.uid() = author_id and public.write_allowed('job_messages', 30));
+
+create or replace function public.job_text_ok(brief text)
+returns boolean
+language plpgsql
+immutable
+as $$
+declare
+  packed jsonb;
+begin
+  if brief is null then
+    return false;
+  end if;
+  if left(brief, 1) <> '{' then
+    return char_length(brief) <= 400;
+  end if;
+  begin
+    packed := brief::jsonb;
+  exception when others then
+    return char_length(brief) <= 8000;
+  end;
+  if packed->>'v' is distinct from '1' then
+    return char_length(brief) <= 8000;
+  end if;
+  return char_length(coalesce(packed->>'problem', '')) <= 400
+    and char_length(coalesce(packed->>'work', '')) <= 400
+    and char_length(coalesce(packed->>'done', '')) <= 400
+    and char_length(brief) <= 8000;
+end;
+$$;
+
+revoke all on function public.job_text_ok(text) from public;
+grant execute on function public.job_text_ok(text) to anon, authenticated;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'job_messages_body_len') then
+    alter table public.job_messages add constraint job_messages_body_len check (char_length(body) <= 2000) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'jobs_brief_len') then
+    alter table public.jobs add constraint jobs_brief_len check (public.job_text_ok(brief)) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'jobs_length_len') then
+    alter table public.jobs add constraint jobs_length_len check (char_length(length) <= 32) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'jobs_worker_address_len') then
+    alter table public.jobs add constraint jobs_worker_address_len check (worker_address is null or char_length(worker_address) <= 120) not valid;
+  end if;
+end $$;
 
 -- Private project files. The sound stays public. The zip does not.
 insert into storage.buckets (id, name, public)

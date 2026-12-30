@@ -1,3 +1,4 @@
+// Supabase is the live sign-in. This provider is a passthrough and is not a second login.
 import type { ReactNode } from "react";
 
 /**

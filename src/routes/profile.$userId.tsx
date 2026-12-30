@@ -528,7 +528,7 @@ function ProfileHeader({
               value={bio}
               onChange={(event) => setBio(event.target.value)}
               rows={3}
-              maxLength={280}
+              maxLength={500}
               placeholder="What you make, and what you're into"
               className="w-full border-2 border-line bg-bg px-3 py-2 text-sm text-fg"
             />

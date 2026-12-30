@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { currentBtcUsd, ensureBtcRate, satsFromUsdAt, usdFromSats } from "./btc-rate";
+import { isTransportError } from "./save-error";
 import { fetchBoard, removeJob, saveJob, saveMessage, saveThread } from "./jobs-remote";
 import { isAccountId } from "./remote";
 import { useParty } from "./store";
@@ -148,20 +150,20 @@ export function formatSats(value: number): string {
   return `${new Intl.NumberFormat("en-US").format(value)} sats`;
 }
 
-/** USD per bitcoin, 26 Dec 2026. */
-const BTC_USD = 49300;
-const SATS_PER_BTC = 100_000_000;
-
+/** USD per bitcoin. Live when a price fetch has succeeded, otherwise the 26 Dec 2026 fallback. */
 export function satsFromUsd(usd: number): number {
-  return Math.round((usd / BTC_USD) * SATS_PER_BTC);
+  void ensureBtcRate();
+  return satsFromUsdAt(usd, currentBtcUsd());
 }
 
 export function usdAmount(sats: number): number {
-  return (sats / SATS_PER_BTC) * BTC_USD;
+  void ensureBtcRate();
+  return usdFromSats(sats, currentBtcUsd());
 }
 
 export function formatUsd(sats: number): string {
-  const usd = (sats / 100_000_000) * BTC_USD;
+  void ensureBtcRate();
+  const usd = usdFromSats(sats, currentBtcUsd());
   return usd.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
@@ -212,7 +214,7 @@ function freshBoard() {
 }
 
 function noteError(error: string | null) {
-  if (!error || /Failed to fetch|TypeError|NetworkError|Load failed/i.test(error)) return;
+  if (!error || isTransportError(error)) return;
   useJobBoard.setState({ syncError: error });
 }
 
@@ -283,7 +285,7 @@ function cleanAudio(audio?: BoardAudio): BoardAudio | undefined {
 }
 
 function messageFrom(threadId: string, actor: BoardActor, body: string, audio?: BoardAudio): BoardMessage | null {
-  const text = body.trim().slice(0, 500);
+  const text = body.trim().slice(0, 2000);
   const sound = cleanAudio(audio);
   if (!text && !sound) return null;
   return {
@@ -356,8 +358,8 @@ export const useJobBoard = create<JobBoardState>()(
       syncBoard: async () => {
         const remote = await fetchBoard();
         if ("error" in remote) {
-          if (/Failed to fetch|TypeError|NetworkError|Load failed/i.test(remote.error)) {
-            if (/Failed to fetch|TypeError|NetworkError|Load failed/i.test(get().syncError)) set({ syncError: "" });
+          if (isTransportError(remote.error)) {
+            if (isTransportError(get().syncError)) set({ syncError: "" });
             return;
           }
           set({ syncError: remote.error });
@@ -470,7 +472,7 @@ export const useJobBoard = create<JobBoardState>()(
           messages: get().messages.filter((message) => !threadIds.has(message.threadId)),
         });
         const error = await removeJob(current);
-        if (error && !/Failed to fetch|TypeError|NetworkError|Load failed/i.test(error)) set({ syncError: error });
+        if (error && !isTransportError(error)) set({ syncError: error });
         return null;
       },
       setAccess: (jobId, actor, autoAccept, names) => {

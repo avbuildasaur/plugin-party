@@ -176,7 +176,8 @@ function UtilityUse({
       };
       if (isAccountId(clip.userId)) {
         const storagePath = await uploadClipFile(clip.userId, clip.id, picked);
-        addPluginClip({ ...clip, storagePath });
+        const saved = await addPluginClip({ ...clip, storagePath });
+        if (saved) setError(saved);
       } else {
         await saveUtilityClip(clip, picked);
         addPluginClip(clip);
@@ -220,6 +221,7 @@ function UtilityUse({
               id="plugin-note"
               value={note}
               onChange={(event) => setNote(event.target.value)}
+              maxLength={2000}
               className="min-h-28 w-full border-2 border-line bg-bg px-3 py-2 text-sm leading-relaxed text-fg"
             />
             <PrimaryButton type="submit" disabled={!note.trim()} className="self-start">
@@ -270,12 +272,14 @@ function UtilityUse({
             <TextInput
               id="guide-title"
               value={guideTitle}
+              maxLength={120}
               onChange={(event) => setGuideTitle(event.target.value)}
             />
             <FieldLabel htmlFor="guide-body">Guide</FieldLabel>
             <textarea
               id="guide-body"
               value={guideBody}
+              maxLength={2000}
               onChange={(event) => setGuideBody(event.target.value)}
               className="min-h-72 w-full border-2 border-line bg-bg px-3 py-3 text-base leading-relaxed text-fg"
             />

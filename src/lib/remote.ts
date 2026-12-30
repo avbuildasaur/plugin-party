@@ -4,10 +4,13 @@ import { usableName } from "./account-name";
 import { isSolanaAddress } from "./solana";
 import { isMainnetBoardingAddress } from "./bitcoin-address";
 import { supabase } from "./supabase";
-import { decodePays, encodePays } from "./payouts";
 import { localDay } from "./social";
 import { SONG_PLUGIN_ID, decodeSong, encodeSong, songFileTitle, type SongDay } from "./song-day";
+import { CLIP_TITLE_CAP, GUIDE_BODY_CAP, GUIDE_TITLE_CAP, NOTE_CAP, capText, profileFromRow, readProfileMeta, writeProfileMeta, type ProfileColumns } from "./profile-meta";
+import { SAVE_FAILED, producerSaveError } from "./save-error";
 import { blankRankings, CATEGORIES, type Category, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type User, type Vote } from "./types";
+
+export { readProfileMeta, writeProfileMeta } from "./profile-meta";
 
 const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -18,75 +21,6 @@ export function isAccountId(id: string): boolean {
 /** A profile URL is only for an account that signed in. Sample names are not. */
 export function isRealProfile(id: string): boolean {
   return isAccountId(id) && !isMockAccount(id);
-}
-
-const JOIN_MARK = /^\[joined:(\d{10,})\]\n?/;
-const WAVE_MARK = /^\[wave:([a-zA-Z0-9]+)\]\n?/;
-const WAVE_OFF = /^\[waveoff\]\n?/;
-const PAYS_MARK = /^\[pays:([A-Za-z0-9_-]+)\]\n?/;
-
-export function readProfileMeta(bio: string | null | undefined): {
-  joinedAt?: number;
-  tipAddress?: string;
-  tippingEnabled: boolean;
-  payouts?: User["payouts"];
-  preferredPayout?: string;
-  bio: string;
-} {
-  let text = bio ?? "";
-  let joinedAt: number | undefined;
-  let tipAddress: string | undefined;
-  let disabled = false;
-  let payouts: User["payouts"];
-  let preferredPayout: string | undefined;
-  for (let guard = 0; guard < 12; guard += 1) {
-    const join = JOIN_MARK.exec(text);
-    if (join) {
-      const time = Number(join[1]);
-      if (Number.isFinite(time)) joinedAt = time;
-      text = text.slice(join[0].length);
-      continue;
-    }
-    const wave = WAVE_MARK.exec(text);
-    if (wave) {
-      tipAddress = wave[1];
-      text = text.slice(wave[0].length);
-      continue;
-    }
-    const off = WAVE_OFF.exec(text);
-    if (off) {
-      disabled = true;
-      text = text.slice(off[0].length);
-      continue;
-    }
-    const pays = PAYS_MARK.exec(text);
-    if (pays) {
-      const book = decodePays(pays[1]);
-      payouts = book.methods;
-      preferredPayout = book.preferred;
-      text = text.slice(pays[0].length);
-      continue;
-    }
-    break;
-  }
-  return { joinedAt, tipAddress, tippingEnabled: Boolean(tipAddress) && !disabled, payouts, preferredPayout, bio: text };
-}
-
-export function writeProfileMeta(meta: {
-  joinedAt?: number;
-  tipAddress?: string;
-  tippingEnabled: boolean;
-  payouts?: User["payouts"];
-  preferredPayout?: string;
-  bio: string;
-}): string {
-  const lines: string[] = [];
-  if (meta.joinedAt) lines.push(`[joined:${meta.joinedAt}]`);
-  if (meta.tipAddress) lines.push(`[wave:${meta.tipAddress}]`);
-  if (meta.tipAddress && !meta.tippingEnabled) lines.push("[waveoff]");
-  if (meta.payouts?.length) lines.push(`[pays:${encodePays(meta.payouts, meta.preferredPayout || "bitcoin")}]`);
-  if (meta.bio) lines.push(meta.bio);
-  return lines.join("\n");
 }
 
 /** Sign-in time is stored on the profile because that table has no created_at column. */
@@ -161,6 +95,11 @@ type ProfileRow = {
   link?: string | null;
   avatar_url?: string | null;
   created_at?: string | null;
+  tip_address?: string | null;
+  tipping_enabled?: boolean | null;
+  joined_at?: string | null;
+  payouts?: unknown;
+  preferred_payout?: string | null;
 };
 
 type PluginRow = {
@@ -217,6 +156,11 @@ const PROFILE_COLUMNS = [
   "link",
   "avatar_url",
   "created_at",
+  "tip_address",
+  "tipping_enabled",
+  "joined_at",
+  "payouts",
+  "preferred_payout",
 ];
 
 async function loadProfiles() {
@@ -272,7 +216,7 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
   const users = new Map<string, User>();
   if (!profilesRes.error) {
     for (const row of (profilesRes.data ?? []) as unknown as ProfileRow[]) {
-      const meta = readProfileMeta(row.bio);
+      const meta = profileFromRow(row);
       users.set(row.id, {
         id: row.id,
         name: usableName(row.username) || row.name,
@@ -469,35 +413,72 @@ export async function fetchParty(): Promise<PartySnapshot | null> {
   };
 }
 
+const OWN_META = "bio, tip_address, tipping_enabled, joined_at, payouts, preferred_payout";
+
+async function readOwnMeta(userId: string): Promise<{ meta: ReturnType<typeof profileFromRow> } | { error: string }> {
+  const full = await supabase.from("profiles").select(OWN_META).eq("id", userId).maybeSingle();
+  if (!full.error) return { meta: profileFromRow((full.data ?? {}) as ProfileColumns) };
+  if (/column|schema cache/i.test(full.error.message ?? "")) {
+    const bioOnly = await supabase.from("profiles").select("bio").eq("id", userId).maybeSingle();
+    if (bioOnly.error) return { error: SAVE_FAILED };
+    return { meta: profileFromRow({ bio: bioOnly.data?.bio }) };
+  }
+  return { error: SAVE_FAILED };
+}
+
+function metaColumns(meta: {
+  tipAddress?: string;
+  tippingEnabled: boolean;
+  joinedAt?: number;
+  payouts?: User["payouts"];
+  preferredPayout?: string;
+}) {
+  return {
+    tip_address: meta.tipAddress ?? null,
+    tipping_enabled: Boolean(meta.tipAddress) && meta.tippingEnabled,
+    joined_at: meta.joinedAt ? new Date(meta.joinedAt).toISOString() : null,
+    payouts: meta.payouts ?? [],
+    preferred_payout: meta.preferredPayout ?? null,
+  };
+}
+
+async function updateProfileRow(userId: string, patch: Record<string, unknown>): Promise<string | null> {
+  const first = await supabase.from("profiles").update(patch).eq("id", userId).select("id");
+  if (!first.error) return null;
+  if (!/column|schema cache/i.test(first.error.message)) return producerSaveError(first.error.message);
+  const legacy: Record<string, unknown> = { ...patch };
+  for (const key of ["tip_address", "tipping_enabled", "joined_at", "payouts", "preferred_payout"]) delete legacy[key];
+  if (Object.keys(legacy).length === 0) return null;
+  const second = await supabase.from("profiles").update(legacy).eq("id", userId).select("id");
+  return second.error ? producerSaveError(second.error.message) : null;
+}
+
 export async function saveProfileDetails(
   userId: string,
   details: { bio: string; link: string; avatarUrl?: string },
 ): Promise<string | null> {
-  if (!isAccountId(userId)) return null;
-  const existing = await supabase.from("profiles").select("bio").eq("id", userId).maybeSingle();
-  const parsed = readProfileMeta(existing.data?.bio);
-  const bio = writeProfileMeta({ ...parsed, bio: details.bio });
-  const { error } = await supabase
-    .from("profiles")
-    .update({
-      bio,
-      link: details.link,
-      ...(details.avatarUrl ? { avatar_url: details.avatarUrl } : {}),
-    })
-    .eq("id", userId)
-    .select("id");
-  return error?.message ?? null;
+  if (!isAccountId(userId)) return SAVE_FAILED;
+  const own = await readOwnMeta(userId);
+  if ("error" in own) return own.error;
+  const bio = writeProfileMeta({ ...own.meta, bio: details.bio });
+  const stored = readProfileMeta(bio);
+  return updateProfileRow(userId, {
+    bio,
+    link: details.link,
+    ...metaColumns(stored),
+    ...(details.avatarUrl ? { avatar_url: details.avatarUrl } : {}),
+  });
 }
 
 export async function saveWaveTip(userId: string, address: string, enabled: boolean): Promise<string | null> {
   if (!isAccountId(userId) || !isMainnetBoardingAddress(address)) return "That receive address is not a mainnet bitcoin address.";
   const { data: sessionData } = await supabase.auth.getSession();
   if (!sessionData.session || sessionData.session.user.id !== userId) return "Sign in again.";
-  const existing = await supabase.from("profiles").select("bio").eq("id", userId).maybeSingle();
-  const parsed = readProfileMeta(existing.data?.bio);
-  const bio = writeProfileMeta({ ...parsed, tipAddress: address, tippingEnabled: enabled });
-  const { error } = await supabase.from("profiles").update({ bio }).eq("id", userId).select("id");
-  return error?.message ?? null;
+  const own = await readOwnMeta(userId);
+  if ("error" in own) return own.error;
+  const bio = writeProfileMeta({ ...own.meta, tipAddress: address, tippingEnabled: enabled });
+  const stored = readProfileMeta(bio);
+  return updateProfileRow(userId, { bio, ...metaColumns(stored) });
 }
 
 export async function savePayouts(
@@ -508,15 +489,15 @@ export async function savePayouts(
   if (!isAccountId(userId)) return "Sign in again.";
   const { data: sessionData } = await supabase.auth.getSession();
   if (!sessionData.session || sessionData.session.user.id !== userId) return "Sign in again.";
-  const existing = await supabase.from("profiles").select("bio").eq("id", userId).maybeSingle();
-  const parsed = readProfileMeta(existing.data?.bio);
-  const bio = writeProfileMeta({ ...parsed, payouts: methods, preferredPayout: preferred });
-  const { error } = await supabase.from("profiles").update({ bio }).eq("id", userId).select("id");
-  return error?.message ?? null;
+  const own = await readOwnMeta(userId);
+  if ("error" in own) return own.error;
+  const bio = writeProfileMeta({ ...own.meta, payouts: methods, preferredPayout: preferred });
+  const stored = readProfileMeta(bio);
+  return updateProfileRow(userId, { bio, ...metaColumns(stored) });
 }
 
 export async function savePluginChains(userId: string, chains: PluginChain[]): Promise<string | null> {
-  if (!isAccountId(userId)) return null;
+  if (!isAccountId(userId)) return SAVE_FAILED;
   const rows = [1, 2, 3].map((slot) => {
     const chain = chains.find((item) => item.slot === slot);
     return {
@@ -527,7 +508,7 @@ export async function savePluginChains(userId: string, chains: PluginChain[]): P
     };
   });
   const { error } = await supabase.from("plugin_chains").upsert(rows, { onConflict: "user_id,slot" });
-  return error ? error.message : null;
+  return error ? producerSaveError(error.message) : null;
 }
 
 export async function uploadAvatar(userId: string, file: File): Promise<string> {
@@ -750,14 +731,14 @@ export async function saveNote(note: PluginNote, profile?: { name: string; email
     id: note.id,
     user_id: note.userId,
     plugin_id: note.pluginId,
-    body: note.body,
+    body: note.pluginId === SONG_PLUGIN_ID ? note.body : capText(note.body, NOTE_CAP),
     created_at: new Date(note.createdAt).toISOString(),
   };
   const first = await supabase.from("notes").insert(row);
   if (!first.error || alreadyThere(first.error.message)) return null;
   const second = await supabase.from("notes").insert(row);
   if (!second.error || alreadyThere(second.error.message)) return null;
-  return second.error.message;
+  return producerSaveError(second.error.message);
 }
 
 async function ensureSongPlugin(userId: string): Promise<string | null> {
@@ -822,27 +803,31 @@ export async function saveGuide(guide: PluginGuide, profile?: { name: string; em
     id: guide.id,
     user_id: guide.userId,
     plugin_id: guide.pluginId,
-    title: guide.title,
-    body: guide.body,
+    title: capText(guide.title, GUIDE_TITLE_CAP),
+    body: capText(guide.body, GUIDE_BODY_CAP),
     created_at: new Date(guide.createdAt).toISOString(),
   };
   const first = await supabase.from("guides").insert(row);
   if (!first.error || alreadyThere(first.error.message)) return null;
   const second = await supabase.from("guides").insert(row);
   if (!second.error || alreadyThere(second.error.message)) return null;
-  return second.error.message;
+  return producerSaveError(second.error.message);
 }
 
-export async function saveClipRow(clip: PluginClipPost): Promise<void> {
-  if (!isAccountId(clip.userId) || !clip.storagePath) return;
-  await supabase.from("clips").insert({
+export async function saveClipRow(clip: PluginClipPost): Promise<string | null> {
+  if (!isAccountId(clip.userId) || !clip.storagePath) return null;
+  const { error } = await supabase.from("clips").insert({
     id: clip.id,
     user_id: clip.userId,
     plugin_id: clip.pluginId,
-    title: clip.title,
+    title: capText(clip.title, CLIP_TITLE_CAP) || "Clip",
     storage_path: clip.storagePath,
     created_at: new Date(clip.createdAt).toISOString(),
   });
+  if (!error || alreadyThere(error.message)) return null;
+  const message = producerSaveError(error.message);
+  console.error(message);
+  return message;
 }
 
 export async function uploadClipFile(userId: string, clipId: string, file: File): Promise<string> {
@@ -856,9 +841,9 @@ export async function uploadClipFile(userId: string, clipId: string, file: File)
   return path;
 }
 
-export async function saveGas(vote: Vote): Promise<void> {
-  if (!isAccountId(vote.voterId) || !isAccountId(vote.authorId)) return;
-  await supabase.from("gas").insert({
+export async function saveGas(vote: Vote): Promise<string | null> {
+  if (!isAccountId(vote.voterId) || !isAccountId(vote.authorId)) return null;
+  const { error } = await supabase.from("gas").insert({
       post_kind: vote.kind,
       post_id: vote.postId,
       author_id: vote.authorId,
@@ -866,6 +851,10 @@ export async function saveGas(vote: Vote): Promise<void> {
       created_at: new Date(vote.createdAt).toISOString(),
     },
   );
+  if (!error || alreadyThere(error.message)) return null;
+  const message = producerSaveError(error.message);
+  console.error(message);
+  return message;
 }
 
 export async function removeGas(kind: PostKind, postId: string, voterId: string): Promise<void> {

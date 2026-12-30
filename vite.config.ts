@@ -23,6 +23,21 @@ function hasGlobbedMigrations(root: string): boolean {
   }
 }
 
+function safeHeadersPlugin(): Plugin {
+  const apply = (server: { middlewares: { use: (fn: (req: IncomingMessage, res: ServerResponse, next: (err?: unknown) => void) => void) => void } }) => {
+    server.middlewares.use((_req, res, next) => {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+      res.setHeader("X-Frame-Options", "SAMEORIGIN");
+      next();
+    });
+  };
+  return {
+    name: "app-builder:safe-headers",
+    configureServer: apply,
+    configurePreviewServer: apply,
+  };
+}
 /**
  * Finish PGLite bootstrap during dev-server setup (before traffic). Vite awaits
  * async `configureServer` hooks. Production: `src/lib/db` kicks `ensureDbReady`
@@ -252,6 +267,7 @@ export default defineConfig(({ command, isPreview }) => ({
   },
   resolve: { tsconfigPaths: true },
   plugins: [
+    safeHeadersPlugin(),
     esploraProxyPlugin(),
     waveIsolationPlugin(),
     pgliteBootstrapPlugin(),

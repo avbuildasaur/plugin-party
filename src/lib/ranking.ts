@@ -1,4 +1,4 @@
-import type { RankEntry, Streak } from "./types";
+import type { RankEntry, Streak } from "./types.ts";
 
 /**
  * Binary insertion + Elo.

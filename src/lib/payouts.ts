@@ -1,6 +1,6 @@
-import type { PayoutKind, PayoutMethod } from "./types";
-import { MAINNET_ACCOUNT_CAP_SAT, MAINNET_VTXO_CAP_SAT, isMainnetBoardingAddress } from "./bitcoin-address";
-import { isSolanaAddress } from "./solana";
+import type { PayoutKind, PayoutMethod } from "./types.ts";
+import { MAINNET_ACCOUNT_CAP_SAT, MAINNET_VTXO_CAP_SAT, isMainnetBoardingAddress } from "./bitcoin-address.ts";
+import { isSolanaAddress } from "./solana.ts";
 
 export interface PayableProfile {
   tipAddress?: string;

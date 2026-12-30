@@ -4,6 +4,7 @@ import { commitInsertion, touchStreak } from "./ranking";
 import { rankingVoteId, localDay, superCastId, superFireId } from "./social";
 import { blankRankings, CATEGORIES, type Category, type Daw, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type PriceFilter, type PriceType, type User, type Vote } from "./types";
 import type { SongDay } from "./song-day";
+import { CLIP_TITLE_CAP, GUIDE_BODY_CAP, GUIDE_TITLE_CAP, NOTE_CAP, capText } from "./profile-meta";
 import {
   isAccountId,
   removeFriendship,
@@ -66,7 +67,7 @@ interface PartyState {
   songDays: SongDay[];
   addPluginNote: (pluginId: string, body: string) => Promise<string | null>;
   addPluginGuide: (pluginId: string, title: string, body: string) => Promise<string | null>;
-  addPluginClip: (post: PluginClipPost) => void;
+  addPluginClip: (post: PluginClipPost) => Promise<string | null>;
   recordStreak: (userId?: string) => void;
   votes: Vote[];
   toggleVote: (postId: string, kind: PostKind, authorId: string) => void;
@@ -122,6 +123,7 @@ function partyView(
 }
 
 export const useParty = create<PartyState>()(
+  // The server is the source of truth. Persisted state is a cache and is replaced by refreshFromServer.
   persist(
     (set, get) => ({
       users: [],
@@ -353,7 +355,7 @@ export const useParty = create<PartyState>()(
       pluginClips: [],
       songDays: [],
       addPluginNote: (pluginId, body) => {
-        const text = body.trim();
+        const text = capText(body, NOTE_CAP);
         if (!text) return Promise.resolve("Write a note.");
         const note: PluginNote = {
           id: crypto.randomUUID(),
@@ -381,8 +383,8 @@ export const useParty = create<PartyState>()(
         });
       },
       addPluginGuide: (pluginId, title, body) => {
-        const text = body.trim();
-        const heading = title.trim();
+        const text = capText(body, GUIDE_BODY_CAP);
+        const heading = capText(title, GUIDE_TITLE_CAP);
         const words = text ? text.split(/\s+/).length : 0;
         if (!heading || words < 200) return Promise.resolve("Guides need more room than a note. Write at least 200 words.");
         const guide: PluginGuide = {
@@ -411,18 +413,21 @@ export const useParty = create<PartyState>()(
           return error;
         });
       },
-      addPluginClip: (post) => {
+      addPluginClip: async (post) => {
         const known = get().users.some((user) => user.id === post.userId);
         const userId = known ? post.userId : get().currentUserId;
+        const title = capText(post.title, CLIP_TITLE_CAP) || "Clip";
+        const clip = { ...post, userId, title };
         set((current) => ({
-          pluginClips: [post, ...(current.pluginClips ?? []).filter((item) => item.id !== post.id)],
-          users: bumpStreak(current.users, userId, post.createdAt),
-          votes: selfVote(current.votes, post.id, "clip", userId, post.createdAt),
+          pluginClips: [clip, ...(current.pluginClips ?? []).filter((item) => item.id !== clip.id)],
+          users: bumpStreak(current.users, userId, clip.createdAt),
+          votes: selfVote(current.votes, clip.id, "clip", userId, clip.createdAt),
         }));
         const saved = get().users.find((user) => user.id === userId);
-        void saveClipRow({ ...post, userId });
+        const error = await saveClipRow(clip);
         if (saved) void saveStreak(userId, saved.streak);
-        void saveGas({ postId: post.id, kind: "clip", authorId: userId, voterId: userId, createdAt: post.createdAt });
+        void saveGas({ postId: clip.id, kind: "clip", authorId: userId, voterId: userId, createdAt: clip.createdAt });
+        return error;
       },
       recordStreak: (userId) => {
         const meId = userId || get().currentUserId;

@@ -8,6 +8,7 @@ import { accountAvatar, sessionLabel, signInMethodLabel, usernameError } from "@
 import { solanaAddressFromAccount } from "@/lib/solana";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { rememberReturn, takeReturn } from "@/lib/return-to";
+import { subscribeBtcRate } from "@/lib/btc-rate";
 import { Avatar, cn, PrimaryButton, TextInput } from "./ui";
 
 const NAV = [
@@ -239,6 +240,8 @@ function NavLink({
 }
 
 export function Shell({ children }: { children: ReactNode }) {
+  const [, setDollarTick] = useState(0);
+  useEffect(() => subscribeBtcRate(() => setDollarTick((tick) => tick + 1)), []);
   const user = useParty(currentUser);
   const adoptAccount = useParty((state) => state.adoptAccount);
   const refreshFromServer = useParty((state) => state.refreshFromServer);

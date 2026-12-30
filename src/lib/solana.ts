@@ -1,5 +1,5 @@
 import type { User } from "@supabase/supabase-js";
-import { resolveSolanaWallet, withTimeout } from "./wallet-providers";
+import { resolveSolanaWallet, withTimeout } from "./wallet-providers.ts";
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MAINNET_RPC = "https://api.mainnet-beta.solana.com";

@@ -1,5 +1,6 @@
 import type { BoardJob, BoardMessage, BoardThread, JobHear, JobPack } from "@/lib/job-board";
 import { isAccountId } from "@/lib/remote";
+import { isTransportError, producerSaveError } from "@/lib/save-error";
 import { supabase } from "@/lib/supabase";
 
 interface JobRow {
@@ -159,6 +160,10 @@ function fromJob(row: JobRow): BoardJob {
   };
 }
 
+function denied(message: string | undefined): boolean {
+  return /permission denied|42501/i.test(message ?? "");
+}
+
 export async function fetchBoard(): Promise<
   { jobs: BoardJob[]; threads: BoardThread[]; messages: BoardMessage[] } | { error: string }
 > {
@@ -167,14 +172,16 @@ export async function fetchBoard(): Promise<
     supabase.from("job_threads").select("*"),
     supabase.from("job_messages").select("*").order("created_at", { ascending: true }),
   ]);
-  const failed = jobs.error ?? threads.error ?? messages.error;
-  if (failed) {
+  if (jobs.error) {
     return {
-      error: missingTable(failed.message)
+      error: missingTable(jobs.error.message)
         ? "Job tables are not on the server yet. Run supabase/jobs.sql in the Supabase SQL editor."
-        : failed.message,
+        : jobs.error.message,
     };
   }
+  // A guest is not allowed to read a conversation. The board itself still loads.
+  if (threads.error && !denied(threads.error.message)) return { error: threads.error.message };
+  if (messages.error && !denied(messages.error.message)) return { error: messages.error.message };
   return {
     jobs: ((jobs.data ?? []) as JobRow[]).map(fromJob),
     threads: ((threads.data ?? []) as ThreadRow[]).map((row) => ({
@@ -195,6 +202,13 @@ export async function fetchBoard(): Promise<
   };
 }
 
+function reported(message: string | undefined): string {
+  // Leave a dropped connection recognizable. The board hides it on purpose.
+  if (isTransportError(message)) return message ?? "";
+  if (missingTable(message)) return "Job tables are not on the server yet. Run supabase/jobs.sql in the Supabase SQL editor.";
+  return producerSaveError(message);
+}
+
 export async function removeJob(job: BoardJob): Promise<string | null> {
   return saveJob({ ...job, deleted: true });
 }
@@ -204,8 +218,7 @@ export async function saveJob(job: BoardJob): Promise<string | null> {
   const row = jobRow(job);
   const saved = await supabase.from("jobs").upsert(row, { onConflict: "id" });
   if (!saved.error) return null;
-  if (missingTable(saved.error.message)) return "Job tables are not on the server yet. Run supabase/jobs.sql in the Supabase SQL editor.";
-  return saved.error.message;
+  return reported(saved.error.message);
 }
 
 export async function saveThread(thread: BoardThread): Promise<string | null> {
@@ -220,7 +233,7 @@ export async function saveThread(thread: BoardThread): Promise<string | null> {
     },
     { onConflict: "id" },
   );
-  return saved.error?.message ?? null;
+  return saved.error ? reported(saved.error.message) : null;
 }
 
 export async function saveMessage(message: BoardMessage): Promise<string | null> {
@@ -231,10 +244,10 @@ export async function saveMessage(message: BoardMessage): Promise<string | null>
       thread_id: message.threadId,
       author_id: message.authorId,
       author_name: message.authorName,
-      body: message.body,
+      body: message.body.trim().slice(0, 2000),
       created_at: new Date(message.createdAt).toISOString(),
     },
     { onConflict: "id" },
   );
-  return saved.error?.message ?? null;
+  return saved.error ? reported(saved.error.message) : null;
 }

@@ -22,6 +22,11 @@ alter table public.profiles add column if not exists avatar_url text;
 alter table public.profiles add column if not exists username text;
 alter table public.profiles add column if not exists solana_address text;
 alter table public.profiles add column if not exists created_at timestamptz;
+alter table public.profiles add column if not exists tip_address text;
+alter table public.profiles add column if not exists tipping_enabled boolean not null default false;
+alter table public.profiles add column if not exists joined_at timestamptz;
+alter table public.profiles add column if not exists payouts jsonb not null default '[]'::jsonb;
+alter table public.profiles add column if not exists preferred_payout text;
 create unique index if not exists profiles_solana_address on public.profiles (solana_address) where solana_address is not null;
 grant select (solana_address) on table public.profiles to anon, authenticated;
 
@@ -200,18 +205,54 @@ create policy follows_read on public.follows for select using (auth.uid() = user
 create policy follows_insert on public.follows for insert with check (auth.uid() = user_id);
 create policy follows_delete on public.follows for delete using (auth.uid() = user_id);
 
+create or replace function public.write_allowed(bucket text, cap int)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  n int := 0;
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    return false;
+  end if;
+  if bucket = 'notes' then
+    select count(*) into n from public.notes where user_id = uid and created_at > now() - interval '10 minutes';
+  elsif bucket = 'guides' then
+    select count(*) into n from public.guides where user_id = uid and created_at > now() - interval '10 minutes';
+  elsif bucket = 'gas' then
+    select count(*) into n from public.gas where voter_id = uid and created_at > now() - interval '10 minutes';
+  elsif bucket = 'jobs' then
+    select count(*) into n from public.jobs where poster_id = uid and created_at > now() - interval '10 minutes';
+  elsif bucket = 'job_messages' then
+    select count(*) into n from public.job_messages where author_id = uid and created_at > now() - interval '10 minutes';
+  else
+    return false;
+  end if;
+  return n < cap;
+end;
+$$;
+
+revoke all on function public.write_allowed(text, int) from public, anon;
+grant execute on function public.write_allowed(text, int) to authenticated;
+
 drop policy if exists notes_read on public.notes;
 drop policy if exists notes_insert on public.notes;
 drop policy if exists notes_delete on public.notes;
 create policy notes_read on public.notes for select using (true);
-create policy notes_insert on public.notes for insert with check (auth.uid() = user_id);
+create policy notes_insert on public.notes for insert to authenticated
+  with check (auth.uid() = user_id and public.write_allowed('notes', 30));
 create policy notes_delete on public.notes for delete using (auth.uid() = user_id);
 
 drop policy if exists guides_read on public.guides;
 drop policy if exists guides_insert on public.guides;
 drop policy if exists guides_delete on public.guides;
 create policy guides_read on public.guides for select using (true);
-create policy guides_insert on public.guides for insert with check (auth.uid() = user_id);
+create policy guides_insert on public.guides for insert to authenticated
+  with check (auth.uid() = user_id and public.write_allowed('guides', 30));
 create policy guides_delete on public.guides for delete using (auth.uid() = user_id);
 
 drop policy if exists clips_read on public.clips;
@@ -225,7 +266,8 @@ drop policy if exists gas_read on public.gas;
 drop policy if exists gas_insert on public.gas;
 drop policy if exists gas_delete on public.gas;
 create policy gas_read on public.gas for select using (true);
-create policy gas_insert on public.gas for insert with check (auth.uid() = voter_id);
+create policy gas_insert on public.gas for insert to authenticated
+  with check (auth.uid() = voter_id and public.write_allowed('gas', 30));
 create policy gas_delete on public.gas for delete using (auth.uid() = voter_id and voter_id <> author_id);
 
 drop policy if exists "allow select sounds" on public.sounds;
@@ -413,7 +455,9 @@ revoke all on table public.jobs from anon, authenticated;
 revoke all on table public.job_threads from anon, authenticated;
 revoke all on table public.job_messages from anon, authenticated;
 
-grant select on public.jobs, public.job_threads, public.job_messages to anon, authenticated;
+grant select on public.jobs to anon, authenticated;
+revoke select on public.job_threads, public.job_messages from anon;
+grant select on public.job_threads, public.job_messages to authenticated;
 grant insert, update on public.jobs to authenticated;
 grant insert, update on public.job_threads to authenticated;
 grant insert on public.job_messages to authenticated;
@@ -422,7 +466,8 @@ drop policy if exists jobs_read on public.jobs;
 drop policy if exists jobs_insert on public.jobs;
 drop policy if exists jobs_update on public.jobs;
 create policy jobs_read on public.jobs for select using (true);
-create policy jobs_insert on public.jobs for insert with check (auth.uid() = poster_id);
+create policy jobs_insert on public.jobs for insert to authenticated
+  with check (auth.uid() = poster_id and public.write_allowed('jobs', 10));
 create policy jobs_update on public.jobs for update
   using (auth.uid() = poster_id or auth.uid() = assignee_id or status = 'open')
   with check (auth.uid() = poster_id or auth.uid() = assignee_id);
@@ -430,7 +475,12 @@ create policy jobs_update on public.jobs for update
 drop policy if exists job_threads_read on public.job_threads;
 drop policy if exists job_threads_insert on public.job_threads;
 drop policy if exists job_threads_update on public.job_threads;
-create policy job_threads_read on public.job_threads for select using (true);
+create policy job_threads_read on public.job_threads for select to authenticated using (
+  auth.uid() = worker_id
+  or exists (
+    select 1 from public.jobs where jobs.id = job_id and jobs.poster_id = auth.uid()
+  )
+);
 create policy job_threads_insert on public.job_threads for insert with check (auth.uid() = worker_id);
 create policy job_threads_update on public.job_threads for update
   using (
@@ -444,5 +494,84 @@ create policy job_threads_update on public.job_threads for update
 
 drop policy if exists job_messages_read on public.job_messages;
 drop policy if exists job_messages_insert on public.job_messages;
-create policy job_messages_read on public.job_messages for select using (true);
-create policy job_messages_insert on public.job_messages for insert with check (auth.uid() = author_id);
+create policy job_messages_read on public.job_messages for select to authenticated using (
+  exists (
+    select 1 from public.job_threads t
+    join public.jobs j on j.id = t.job_id
+    where t.id = thread_id
+      and (t.worker_id = auth.uid() or j.poster_id = auth.uid())
+  )
+);
+create policy job_messages_insert on public.job_messages for insert to authenticated
+  with check (auth.uid() = author_id and public.write_allowed('job_messages', 30));
+
+-- Same caps as migrations/001_hygiene.sql. NOT VALID so a long row already stored still reads.
+create or replace function public.job_text_ok(brief text)
+returns boolean
+language plpgsql
+immutable
+as $$
+declare
+  packed jsonb;
+begin
+  if brief is null then
+    return false;
+  end if;
+  if left(brief, 1) <> '{' then
+    return char_length(brief) <= 400;
+  end if;
+  begin
+    packed := brief::jsonb;
+  exception when others then
+    return char_length(brief) <= 8000;
+  end;
+  if packed->>'v' is distinct from '1' then
+    return char_length(brief) <= 8000;
+  end if;
+  return char_length(coalesce(packed->>'problem', '')) <= 400
+    and char_length(coalesce(packed->>'work', '')) <= 400
+    and char_length(coalesce(packed->>'done', '')) <= 400
+    and char_length(brief) <= 8000;
+end;
+$$;
+
+revoke all on function public.job_text_ok(text) from public;
+grant execute on function public.job_text_ok(text) to anon, authenticated;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'notes_body_len') then
+    alter table public.notes add constraint notes_body_len check (
+      (plugin_id = 'song-of-the-day' and char_length(body) <= 8000)
+      or (plugin_id <> 'song-of-the-day' and char_length(body) <= 2000)
+    ) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'guides_title_len') then
+    alter table public.guides add constraint guides_title_len check (char_length(title) <= 120) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'guides_body_len') then
+    alter table public.guides add constraint guides_body_len check (char_length(body) <= 2000) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'clips_title_len') then
+    alter table public.clips add constraint clips_title_len check (char_length(title) <= 120) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'profiles_bio_len') then
+    -- Visible bio is 500. The column still holds the older marks, so the column cap is wider.
+    alter table public.profiles add constraint profiles_bio_len check (char_length(bio) <= 4000) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'job_messages_body_len') then
+    alter table public.job_messages add constraint job_messages_body_len check (char_length(body) <= 2000) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'jobs_brief_len') then
+    alter table public.jobs add constraint jobs_brief_len check (public.job_text_ok(brief)) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'jobs_length_len') then
+    alter table public.jobs add constraint jobs_length_len check (char_length(length) <= 32) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'jobs_worker_address_len') then
+    alter table public.jobs add constraint jobs_worker_address_len check (worker_address is null or char_length(worker_address) <= 120) not valid;
+  end if;
+end $$;
+
+-- The one-time profile backfill from bio marks is in migrations/001_hygiene.sql.
+-- Paste that file once in the SQL editor. It is safe to run again.

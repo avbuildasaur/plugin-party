@@ -120,3 +120,20 @@ export function profileFromRow(row: ProfileColumns) {
     preferredPayout: preferred ?? marks.preferredPayout,
   };
 }
+
+const HYGIENE_COLUMNS = ["tip_address", "tipping_enabled", "joined_at", "payouts", "preferred_payout"];
+
+/** Drop the column PostgREST named, or the new columns when the denial does not name one. */
+export function profileColumnsAfterError(columns: string[], message: string): string[] | null {
+  const named = columns.find(
+    (column) => new RegExp(`\\b${column}\\b`, "i").test(message) && /column|schema cache|permission denied/i.test(message),
+  );
+  if (named) return columns.filter((column) => column !== named);
+  if (/permission denied/i.test(message) && columns.some((column) => HYGIENE_COLUMNS.includes(column))) {
+    return columns.filter((column) => !HYGIENE_COLUMNS.includes(column));
+  }
+  if (/permission denied/i.test(message) && columns.includes("solana_address")) {
+    return columns.filter((column) => column !== "solana_address");
+  }
+  return null;
+}

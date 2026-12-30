@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BTC_USD_FALLBACK, readBtcUsd, rememberBtcUsd, satsFromUsdAt, testingResetBtcRate, usdFromSats, usdRateIsApproximate } from "./btc-rate.ts";
-import { BIO_CAP, capText, profileFromRow, readProfileMeta, writeProfileMeta } from "./profile-meta.ts";
+import { BIO_CAP, capText, profileColumnsAfterError, profileFromRow, readProfileMeta, writeProfileMeta } from "./profile-meta.ts";
 import { SAVE_FAILED, isTransportError, producerSaveError } from "./save-error.ts";
 import { encodePays } from "./payouts.ts";
 
@@ -76,4 +76,14 @@ test("a database failure becomes the sentence producers already have room for", 
   assert.equal(producerSaveError("Sign in again."), "Sign in again.");
   assert.equal(producerSaveError("That receive address is not a mainnet bitcoin address."), "That receive address is not a mainnet bitcoin address.");
   assert.equal(producerSaveError("Job tables are not on the server yet. Run supabase/jobs.sql in the Supabase SQL editor."), "Job tables are not on the server yet. Run supabase/jobs.sql in the Supabase SQL editor.");
+});
+
+test("a denied new column keeps the bio that holds the join time", () => {
+  const columns = ["id", "name", "bio", "username", "solana_address", "joined_at", "tip_address", "payouts"];
+  const unnamed = profileColumnsAfterError(columns, "permission denied for table profiles");
+  assert.deepEqual(unnamed, ["id", "name", "bio", "username", "solana_address"]);
+  const named = profileColumnsAfterError(columns, "column profiles.username does not exist");
+  assert.equal(named?.includes("bio"), true);
+  assert.equal(named?.includes("joined_at"), true);
+  assert.equal(named?.includes("username"), false);
 });

@@ -6,7 +6,7 @@ import { isMainnetBoardingAddress } from "./bitcoin-address";
 import { supabase } from "./supabase";
 import { localDay } from "./social";
 import { SONG_PLUGIN_ID, decodeSong, encodeSong, songFileTitle, type SongDay } from "./song-day";
-import { CLIP_TITLE_CAP, GUIDE_BODY_CAP, GUIDE_TITLE_CAP, NOTE_CAP, capText, profileFromRow, readProfileMeta, writeProfileMeta, type ProfileColumns } from "./profile-meta";
+import { CLIP_TITLE_CAP, GUIDE_BODY_CAP, GUIDE_TITLE_CAP, NOTE_CAP, capText, profileColumnsAfterError, profileFromRow, readProfileMeta, writeProfileMeta, type ProfileColumns } from "./profile-meta";
 import { SAVE_FAILED, producerSaveError } from "./save-error";
 import { blankRankings, CATEGORIES, type Category, type FeedItem, type Plugin, type PluginChain, type PluginClipPost, type PluginGuide, type PluginNote, type PostKind, type User, type Vote } from "./types";
 
@@ -167,17 +167,13 @@ async function loadProfiles() {
   let columns = [...PROFILE_COLUMNS];
   let res = await supabase.from("profiles").select(columns.join(", "));
   while (res.error && columns.length > 6) {
-    const message = res.error.message ?? "";
-    let missing = columns.find(
-      (column) => new RegExp(`\\b${column}\\b`, "i").test(message) && /column|schema cache/i.test(message),
-    );
-    if (!missing && /permission denied/i.test(message) && columns.includes("solana_address")) missing = "solana_address";
-    if (!missing) break;
-    columns = columns.filter((column) => column !== missing);
+    const next = profileColumnsAfterError(columns, res.error.message ?? "");
+    if (!next) break;
+    columns = next;
     res = await supabase.from("profiles").select(columns.join(", "));
   }
   if (res.error) {
-    res = await supabase.from("profiles").select("id, name, behind_the_scenes, streak_current, streak_longest, streak_last_date");
+    res = await supabase.from("profiles").select("id, name, bio, behind_the_scenes, streak_current, streak_longest, streak_last_date");
   }
   return res;
 }
@@ -418,7 +414,7 @@ const OWN_META = "bio, tip_address, tipping_enabled, joined_at, payouts, preferr
 async function readOwnMeta(userId: string): Promise<{ meta: ReturnType<typeof profileFromRow> } | { error: string }> {
   const full = await supabase.from("profiles").select(OWN_META).eq("id", userId).maybeSingle();
   if (!full.error) return { meta: profileFromRow((full.data ?? {}) as ProfileColumns) };
-  if (/column|schema cache/i.test(full.error.message ?? "")) {
+  if (/column|schema cache|permission denied/i.test(full.error.message ?? "")) {
     const bioOnly = await supabase.from("profiles").select("bio").eq("id", userId).maybeSingle();
     if (bioOnly.error) return { error: SAVE_FAILED };
     return { meta: profileFromRow({ bio: bioOnly.data?.bio }) };
@@ -445,7 +441,7 @@ function metaColumns(meta: {
 async function updateProfileRow(userId: string, patch: Record<string, unknown>): Promise<string | null> {
   const first = await supabase.from("profiles").update(patch).eq("id", userId).select("id");
   if (!first.error) return null;
-  if (!/column|schema cache/i.test(first.error.message)) return producerSaveError(first.error.message);
+  if (!/column|schema cache|permission denied/i.test(first.error.message)) return producerSaveError(first.error.message);
   const legacy: Record<string, unknown> = { ...patch };
   for (const key of ["tip_address", "tipping_enabled", "joined_at", "payouts", "preferred_payout"]) delete legacy[key];
   if (Object.keys(legacy).length === 0) return null;

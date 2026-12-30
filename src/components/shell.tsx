@@ -1,14 +1,16 @@
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { AudioLines, Briefcase, LayoutGrid, Medal, Music2, Trophy } from "lucide-react";
+import { AudioLines, Bell, Briefcase, LayoutGrid, Medal, Music2, Trophy } from "lucide-react";
 import { currentUser, useParty } from "@/lib/store";
 import { signOut, useSupabaseAuth } from "@/lib/supabase-auth";
-import { accountAvatar, sessionLabel, signInMethodLabel, usernameError } from "@/lib/account-name";
+import { accountAvatar, sessionLabel, signInMethodLabel, usableName, usernameError } from "@/lib/account-name";
 import { solanaAddressFromAccount } from "@/lib/solana";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { rememberReturn, takeReturn } from "@/lib/return-to";
 import { subscribeBtcRate } from "@/lib/btc-rate";
+import { useJobBoard } from "@/lib/job-board";
+import { decodePostTarget, describeNotice, loadNotices, markNoticesRead, type Notice } from "@/lib/notifications";
 import { Avatar, cn, PrimaryButton, TextInput } from "./ui";
 
 const NAV = [
@@ -63,6 +65,141 @@ function UsernamePrompt({ onSave }: { onSave: (name: string) => Promise<string |
           {saving ? "Saving…" : "Save username"}
         </PrimaryButton>
       </form>
+    </div>
+  );
+}
+
+function BellMenu({ userId }: { userId: string }) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<Notice[]>([]);
+  const panel = useRef<HTMLDivElement>(null);
+  const openRef = useRef(false);
+  const jobs = useJobBoard((state) => state.jobs);
+  const plugins = useParty((state) => state.plugins);
+  const users = useParty((state) => state.users);
+  const unread = items.filter((item) => !item.read).length;
+
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+
+  useEffect(() => {
+    let stop = false;
+    const pull = () => {
+      void loadNotices(userId).then((latest) => {
+        if (stop) return;
+        if (openRef.current) {
+          setItems(latest.map((item) => ({ ...item, read: true })));
+          if (latest.some((item) => !item.read)) void markNoticesRead(userId);
+          return;
+        }
+        setItems(latest);
+      });
+    };
+    pull();
+    const timer = window.setInterval(pull, 20000);
+    window.addEventListener("focus", pull);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", pull);
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: MouseEvent) {
+      if (!panel.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("mousedown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function toggle() {
+    setOpen((current) => {
+      const next = !current;
+      if (next && items.some((item) => !item.read)) {
+        setItems((list) => list.map((item) => ({ ...item, read: true })));
+        void markNoticesRead(userId);
+      }
+      return next;
+    });
+  }
+
+  return (
+    <div className="relative shrink-0" ref={panel}>
+      <button
+        type="button"
+        aria-label={unread > 0 ? `${unread} unread notifications` : "Notifications"}
+        aria-expanded={open}
+        onClick={toggle}
+        className="relative inline-flex h-8 w-8 items-center justify-center border-2 border-line bg-surface text-fg hover:border-indigo"
+      >
+        <Bell className="h-4 w-4" aria-hidden="true" />
+        {unread > 0 ? (
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center bg-lime px-1 text-xs font-bold leading-none text-ink">
+            {unread > 9 ? "9+" : unread}
+          </span>
+        ) : null}
+      </button>
+      {open ? (
+        <div className="absolute right-0 z-40 mt-2 w-72 border-2 border-line bg-surface sm:w-80">
+          <p className="border-b-2 border-line px-3 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted">Notifications</p>
+          {items.length === 0 ? (
+            <p className="px-3 py-3 text-sm text-muted">Nothing yet.</p>
+          ) : (
+            <ul className="max-h-80 overflow-y-auto">
+              {items.map((item) => {
+                const local = users.find((person) => person.id === item.actorId);
+                const actorName = usableName(local?.name) || item.actorName;
+                const post = decodePostTarget(item.targetId);
+                const plugin = post ? plugins.find((entry) => entry.id === post.pluginId) : undefined;
+                const job = jobs.find((entry) => entry.id === item.targetId);
+                const jobMissing = jobs.length > 0 && (!job || Boolean(job.deleted));
+                const pluginMissing = Boolean(post) && plugins.length > 0 && !plugin;
+                const line = describeNotice({
+                  kind: item.kind,
+                  actorName,
+                  targetId: item.targetId,
+                  jobTitle: job ? job.problem || job.brief : null,
+                  jobMissing,
+                  pluginName: plugin?.name,
+                  pluginMissing,
+                });
+                const className = "block px-3 py-3 text-sm leading-relaxed text-fg hover:bg-surface-2";
+                return (
+                  <li key={item.id} className="border-b-2 border-line last:border-b-0">
+                    {line.href?.startsWith("/jobs#") ? (
+                      <Link to="/jobs" hash={line.href.slice("/jobs#".length)} onClick={() => setOpen(false)} className={className}>
+                        {line.text}
+                      </Link>
+                    ) : line.href?.startsWith("/plugin/") ? (
+                      <Link
+                        to="/plugin/$pluginId"
+                        params={{ pluginId: line.href.slice("/plugin/".length).split("#")[0] }}
+                        hash={line.href.split("#")[1]}
+                        onClick={() => setOpen(false)}
+                        className={className}
+                      >
+                        {line.text}
+                      </Link>
+                    ) : (
+                      <p className="px-3 py-3 text-sm leading-relaxed text-fg">{line.text}</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -333,6 +470,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="flex min-w-0 items-center justify-end gap-2">
               {signedIn ? (
                 <>
+                  <BellMenu userId={account?.id || user.id} />
                   <p className="hidden min-w-0 truncate text-xs text-muted sm:block">{label ? `Signed in as ${label}` : "Signed in"}</p>
                   <AccountMenu avatar={user.avatarUrl || avatarUrl} name={label || "You"} method={method} />
                 </>

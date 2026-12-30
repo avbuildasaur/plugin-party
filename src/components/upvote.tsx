@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { encodePostTarget, pushNotices } from "@/lib/notifications";
 import { gasPointsForKind, localDay, superFireId } from "@/lib/social";
 import { useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
@@ -73,10 +74,12 @@ export function UpvoteButton({
   postId,
   kind,
   authorId,
+  pluginId,
 }: {
   postId: string;
   kind: PostKind;
   authorId: string;
+  pluginId: string;
 }) {
   const { user: account } = useSupabaseAuth();
   const votes = useParty((state) => state.votes ?? []);
@@ -116,14 +119,23 @@ export function UpvoteButton({
 
   const gas = () => {
     if (own) return;
+    const adding = !mine;
     toggleVote(postId, kind, author);
+    if (adding) {
+      void pushNotices([
+        { userId: author, actorId: me, kind: "gas", targetId: encodePostTarget(kind, pluginId, postId) },
+      ]);
+    }
     setPop((value) => value + 1);
     explain();
   };
 
   const launch = () => {
-    if (own || usedToday) return;
+    if (own || usedToday || superHere) return;
     superFire(postId, author);
+    void pushNotices([
+      { userId: author, actorId: me, kind: "super_fire", targetId: encodePostTarget(kind, pluginId, postId) },
+    ]);
     setSuperPop((value) => value + 1);
     explain();
   };

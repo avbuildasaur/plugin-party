@@ -11,6 +11,7 @@ import { isMockAccount } from "@/lib/mock-accounts";
 import type { Category } from "@/lib/types";
 import { clipDuration, listUtilityClips, saveUtilityClip, utilityClipUrl, type UtilityClip } from "@/lib/utility-clips";
 import { clipPublicUrl, isAccountId, uploadClipFile } from "@/lib/remote";
+import { encodePostTarget, notifyFollowers } from "@/lib/notifications";
 import { rememberReturn } from "@/lib/return-to";
 
 type Sound = {
@@ -243,7 +244,7 @@ function UtilityUse({
               <div className="flex items-start justify-between gap-3">
                 <p className="text-sm leading-relaxed text-fg">{item.body}</p>
                 <div className="shrink-0">
-                  <UpvoteButton postId={item.id} kind="note" authorId={item.userId} />
+                  <UpvoteButton postId={item.id} kind="note" authorId={item.userId} pluginId={pluginId} />
                 </div>
               </div>
               <p className="mt-2 text-xs text-muted">{byline(item.userId)}</p>
@@ -302,7 +303,7 @@ function UtilityUse({
               <div className="flex items-start justify-between gap-3">
                 <h3 className="font-display text-2xl font-bold tracking-tight">{item.title}</h3>
                 <div className="shrink-0">
-                  <UpvoteButton postId={item.id} kind="guide" authorId={item.userId} />
+                  <UpvoteButton postId={item.id} kind="guide" authorId={item.userId} pluginId={pluginId} />
                 </div>
               </div>
               <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-fg">{item.body}</p>
@@ -361,7 +362,7 @@ function UtilityUse({
               <div className="flex items-start justify-between gap-3">
                 <p className="font-semibold">{clip.title}</p>
                 <div className="shrink-0">
-                  <UpvoteButton postId={clip.id} kind="clip" authorId={clip.userId} />
+                  <UpvoteButton postId={clip.id} kind="clip" authorId={clip.userId} pluginId={pluginId} />
                 </div>
               </div>
               <p className="mb-2 text-xs text-muted">{byline(clip.userId)}</p>
@@ -450,10 +451,11 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
       return;
     }
 
-    await supabase.from("sound_plugins").insert({
+    const linked = await supabase.from("sound_plugins").insert({
       sound_id: sound.id,
       plugin_id: pluginId,
     });
+    if (!linked.error) void notifyFollowers(pluginId, encodePostTarget("sound", pluginId, sound.id));
 
     setUploading(false);
     useParty.getState().recordStreak();
@@ -498,7 +500,7 @@ function AudioSounds({ pluginId, pluginName, highlight = "" }: { pluginId: strin
             <div className="flex items-start justify-between gap-3">
               <p className="font-medium">{sound.title || "Untitled"}</p>
               <div className="shrink-0">
-                <UpvoteButton postId={sound.id} kind="sound" authorId={sound.user_id} />
+                <UpvoteButton postId={sound.id} kind="sound" authorId={sound.user_id} pluginId={pluginId} />
               </div>
             </div>
             <p className="mb-2 text-xs text-muted">

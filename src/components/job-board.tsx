@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { TipQr } from "@/components/tip-qr";
 import { ThemedAudio } from "@/components/themed-audio";
@@ -313,6 +313,7 @@ function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
   const setWorkerAddress = useJobBoard((state) => state.setWorkerAddress);
   const markBountySent = useJobBoard((state) => state.markBountySent);
   const markBountyReceived = useJobBoard((state) => state.markBountyReceived);
+  const markComplete = useJobBoard((state) => state.markComplete);
   const [address, setAddress] = useState(job.workerAddress ?? "");
   const [copied, setCopied] = useState(false);
   const mine = ownsJob(job, actor.id);
@@ -383,6 +384,12 @@ function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
           </GhostButton>
         ) : null}
         {job.bountyReceived ? <Pill tone="tan">Received</Pill> : null}
+        {!job.completed && (mine || worker) ? (
+          <GhostButton type="button" onClick={() => markComplete(job.id, actor)}>
+            Mark complete
+          </GhostButton>
+        ) : null}
+        {job.completed ? <Pill tone="tan">Complete</Pill> : null}
       </div>
     </section>
   );
@@ -1127,6 +1134,7 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
   const [posting, setPosting] = useState(false);
   const [editing, setEditing] = useState<BoardJob | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
+  const hash = useRouterState({ select: (state) => state.location.hash }).replace(/^#/, "");
 
   useEffect(() => {
     const ready = useJobBoard.persist.rehydrate();
@@ -1139,6 +1147,12 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
       window.removeEventListener("focus", onFocus);
     };
   }, [syncBoard]);
+
+  useEffect(() => {
+    if (!hash) return;
+    const job = jobs.find((item) => item.id === hash);
+    if (job && !job.deleted) setSelectedId(job.id);
+  }, [hash, jobs]);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();

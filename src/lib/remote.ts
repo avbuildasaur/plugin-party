@@ -722,6 +722,13 @@ export async function saveStreak(userId: string, streak: User["streak"]): Promis
     .eq("id", userId);
 }
 
+function toldFollowers(pluginId: string, kind: PostKind, postId: string) {
+  if (kind === "ranking") return;
+  void import("./notifications").then(({ encodePostTarget, notifyFollowers }) =>
+    notifyFollowers(pluginId, encodePostTarget(kind, pluginId, postId)),
+  );
+}
+
 export async function saveNote(note: PluginNote, profile?: { name: string; email: string }): Promise<string | null> {
   if (!isAccountId(note.userId)) return "Sign in again.";
   if (profile) await upsertProfile({ id: note.userId, name: profile.name, email: profile.email });
@@ -735,9 +742,17 @@ export async function saveNote(note: PluginNote, profile?: { name: string; email
     created_at: new Date(note.createdAt).toISOString(),
   };
   const first = await supabase.from("notes").insert(row);
-  if (!first.error || alreadyThere(first.error.message)) return null;
+  if (!first.error) {
+    toldFollowers(note.pluginId, "note", note.id);
+    return null;
+  }
+  if (alreadyThere(first.error.message)) return null;
   const second = await supabase.from("notes").insert(row);
-  if (!second.error || alreadyThere(second.error.message)) return null;
+  if (!second.error) {
+    toldFollowers(note.pluginId, "note", note.id);
+    return null;
+  }
+  if (alreadyThere(second.error.message)) return null;
   return producerSaveError(second.error.message);
 }
 
@@ -808,9 +823,17 @@ export async function saveGuide(guide: PluginGuide, profile?: { name: string; em
     created_at: new Date(guide.createdAt).toISOString(),
   };
   const first = await supabase.from("guides").insert(row);
-  if (!first.error || alreadyThere(first.error.message)) return null;
+  if (!first.error) {
+    toldFollowers(guide.pluginId, "guide", guide.id);
+    return null;
+  }
+  if (alreadyThere(first.error.message)) return null;
   const second = await supabase.from("guides").insert(row);
-  if (!second.error || alreadyThere(second.error.message)) return null;
+  if (!second.error) {
+    toldFollowers(guide.pluginId, "guide", guide.id);
+    return null;
+  }
+  if (alreadyThere(second.error.message)) return null;
   return producerSaveError(second.error.message);
 }
 
@@ -824,7 +847,11 @@ export async function saveClipRow(clip: PluginClipPost): Promise<string | null> 
     storage_path: clip.storagePath,
     created_at: new Date(clip.createdAt).toISOString(),
   });
-  if (!error || alreadyThere(error.message)) return null;
+  if (!error) {
+    toldFollowers(clip.pluginId, "clip", clip.id);
+    return null;
+  }
+  if (alreadyThere(error.message)) return null;
   const message = producerSaveError(error.message);
   console.error(message);
   return message;

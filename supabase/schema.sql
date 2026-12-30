@@ -575,3 +575,61 @@ end $$;
 
 -- The one-time profile backfill from bio marks is in migrations/001_hygiene.sql.
 -- Paste that file once in the SQL editor. It is safe to run again.
+
+-- Bell. The owner can read and update their own rows.
+-- The actor can insert a row only for someone else.
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null check (kind in (
+    'job_auto_accepted',
+    'job_message',
+    'job_completed',
+    'auto_accept_added',
+    'gas',
+    'super_fire',
+    'plugin_post'
+  )),
+  actor_id uuid references public.profiles (id) on delete set null,
+  target_id text,
+  read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists notifications_user_created on public.notifications (user_id, created_at desc);
+alter table public.notifications enable row level security;
+revoke all on table public.notifications from anon, authenticated;
+grant select, update on public.notifications to authenticated;
+grant insert on public.notifications to authenticated;
+
+drop policy if exists notifications_read on public.notifications;
+create policy notifications_read on public.notifications for select to authenticated using (auth.uid() = user_id);
+drop policy if exists notifications_update on public.notifications;
+create policy notifications_update on public.notifications for update to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+drop policy if exists notifications_insert on public.notifications;
+create policy notifications_insert on public.notifications for insert to authenticated
+  with check (auth.uid() = actor_id and auth.uid() is distinct from user_id);
+
+create or replace function public.notify_followers(p_plugin text, p_target text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null or p_plugin is null or p_plugin = '' then
+    return;
+  end if;
+  insert into public.notifications (user_id, kind, actor_id, target_id)
+  select follows.user_id, 'plugin_post', auth.uid(), nullif(p_target, '')
+  from public.follows
+  where follows.plugin_id = p_plugin
+    and follows.user_id <> auth.uid();
+end
+$$;
+
+revoke all on function public.notify_followers(text, text) from public, anon;
+grant execute on function public.notify_followers(text, text) to authenticated;
+

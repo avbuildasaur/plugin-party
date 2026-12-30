@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { currentBtcUsd, ensureBtcRate, satsFromUsdAt, usdFromSats } from "./btc-rate";
 import { isTransportError } from "./save-error";
 import { fetchBoard, removeJob, saveJob, saveMessage, saveThread } from "./jobs-remote";
+import { notifyAutoAccept, pushNotices } from "./notifications";
 import { isAccountId } from "./remote";
 import { useParty } from "./store";
 
@@ -36,6 +37,8 @@ export interface BoardJob {
   workerAddress?: string;
   bountySent?: boolean;
   bountyReceived?: boolean;
+  /** Either party said the pass is finished. */
+  completed?: boolean;
   /** Hidden by the poster. Kept out of the board. */
   deleted?: boolean;
   createdAt: number;
@@ -346,6 +349,7 @@ interface JobBoardState {
   setWorkerAddress: (jobId: string, actor: BoardActor, address: string) => void;
   markBountySent: (jobId: string, actor: BoardActor) => void;
   markBountyReceived: (jobId: string, actor: BoardActor) => void;
+  markComplete: (jobId: string, actor: BoardActor) => void;
   reset: () => void;
 }
 
@@ -426,6 +430,7 @@ export const useJobBoard = create<JobBoardState>()(
         };
         set({ jobs: [job, ...get().jobs], syncError: "" });
         pushJob(job);
+        void notifyAutoAccept(actor.id, job.id, [], job.autoAccept ? job.autoAcceptNames : []);
         useParty.getState().awardJobGas(actor.id, `jobpost:${job.id}`);
         useParty.getState().recordStreak(actor.id);
       },
@@ -437,6 +442,7 @@ export const useJobBoard = create<JobBoardState>()(
         if (!current || !ownsJob(current, actor.id)) return;
         if (problem.length < 8 || work.length < 8 || done.length < 8 || input.bountySats < 1000) return;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(input.turnaround)) return;
+        const previous = current.autoAccept ? current.autoAcceptNames : [];
         const next: BoardJob = {
           ...current,
           posterName: actor.name || current.posterName,
@@ -459,6 +465,7 @@ export const useJobBoard = create<JobBoardState>()(
         };
         set({ jobs: get().jobs.map((job) => (job.id === jobId ? next : job)) });
         pushJob(next);
+        void notifyAutoAccept(actor.id, jobId, previous, next.autoAccept ? next.autoAcceptNames : []);
       },
       deleteJob: async (actor, jobId) => {
         const current = get().jobs.find((job) => job.id === jobId);
@@ -476,6 +483,9 @@ export const useJobBoard = create<JobBoardState>()(
         return null;
       },
       setAccess: (jobId, actor, autoAccept, names) => {
+        const current = get().jobs.find((job) => job.id === jobId);
+        const previous = current?.autoAccept ? current.autoAcceptNames : [];
+        const nextNames = autoAccept && names.length > 0 ? names : [];
         set({
           jobs: get().jobs.map((job) => {
             if (job.id !== jobId || !ownsJob(job, actor.id) || job.status !== "open") return job;
@@ -484,6 +494,9 @@ export const useJobBoard = create<JobBoardState>()(
         });
         const next = get().jobs.find((job) => job.id === jobId);
         pushJob(next);
+        if (current && next && ownsJob(current, actor.id) && current.status === "open") {
+          void notifyAutoAccept(actor.id, jobId, previous, next.autoAccept ? nextNames : []);
+        }
       },
       sendMessage: (jobId, actor, body, audio) => {
         const job = get().jobs.find((item) => item.id === jobId);
@@ -500,6 +513,7 @@ export const useJobBoard = create<JobBoardState>()(
         if (message.audio) saveClip(message.id, message.audio);
         if (!existing) pushThread(thread);
         pushMessage(message);
+        void pushNotices([{ userId: job.posterId, actorId: actor.id, kind: "job_message", targetId: job.id }]);
         return threadId;
       },
       reply: (threadId, actor, body, audio) => {
@@ -511,6 +525,7 @@ export const useJobBoard = create<JobBoardState>()(
         set({ messages: [...get().messages, message] });
         if (message.audio) saveClip(message.id, message.audio);
         pushMessage(message);
+        void pushNotices([{ userId: thread.workerId, actorId: actor.id, kind: "job_message", targetId: job.id }]);
       },
       acceptThread: (threadId, actor) => {
         const thread = get().threads.find((item) => item.id === threadId);
@@ -605,6 +620,7 @@ export const useJobBoard = create<JobBoardState>()(
         });
         useParty.getState().awardJobGas(actor.id, `jobaccept:${jobId}`);
         useParty.getState().recordStreak(actor.id);
+        void pushNotices([{ userId: job.posterId, actorId: actor.id, kind: "job_auto_accepted", targetId: job.id }]);
         pushJob(get().jobs.find((item) => item.id === jobId));
         pushThread(get().threads.find((item) => item.id === threadId));
         pushMessage(get().messages.at(-1));
@@ -636,6 +652,18 @@ export const useJobBoard = create<JobBoardState>()(
         });
         useParty.getState().recordStreak(actor.id);
         pushJob(get().jobs.find((item) => item.id === jobId));
+      },
+      markComplete: (jobId, actor) => {
+        const job = get().jobs.find((item) => item.id === jobId);
+        if (!job || job.completed || job.status !== "filled") return;
+        const party = ownsJob(job, actor.id) || job.assigneeId === actor.id;
+        if (!party) return;
+        const other = actor.id === job.posterId ? job.assigneeId : job.posterId;
+        set({
+          jobs: get().jobs.map((item) => (item.id === jobId ? { ...item, completed: true } : item)),
+        });
+        pushJob(get().jobs.find((item) => item.id === jobId));
+        if (other) void pushNotices([{ userId: other, actorId: actor.id, kind: "job_completed", targetId: job.id }]);
       },
       reset: () => set(freshBoard()),
     }),

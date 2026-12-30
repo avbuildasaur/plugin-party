@@ -68,19 +68,19 @@ function cleanHear(hear: JobHear | null | undefined): JobHear | undefined {
   return undefined;
 }
 
-function packJobBrief(job: { brief: string; problem?: string; work?: string; done?: string; files?: JobPack; deleted?: boolean }): string {
+function packJobBrief(job: { brief: string; problem?: string; work?: string; done?: string; files?: JobPack; deleted?: boolean; completed?: boolean }): string {
   const problem = (job.problem || job.brief).trim();
   const work = job.work?.trim() ?? "";
   const done = job.done?.trim() ?? "";
   const files = cleanStoredPack(job.files);
-  if (!work && !done && !files && !job.deleted) return problem;
-  return JSON.stringify({ v: 1, problem, work, done, files, deleted: job.deleted || undefined });
+  if (!work && !done && !files && !job.deleted && !job.completed) return problem;
+  return JSON.stringify({ v: 1, problem, work, done, files, deleted: job.deleted || undefined, completed: job.completed || undefined });
 }
 
-function readJobBrief(brief: string): { problem: string; work: string; done: string; files?: JobPack; deleted?: boolean } {
+function readJobBrief(brief: string): { problem: string; work: string; done: string; files?: JobPack; deleted?: boolean; completed?: boolean } {
   if (brief.startsWith("{")) {
     try {
-      const parsed = JSON.parse(brief) as { v?: number; problem?: string; work?: string; done?: string; files?: JobPack; deleted?: boolean };
+      const parsed = JSON.parse(brief) as { v?: number; problem?: string; work?: string; done?: string; files?: JobPack; deleted?: boolean; completed?: boolean };
       if (parsed.v === 1 && typeof parsed.problem === "string") {
         return {
           problem: parsed.problem,
@@ -88,6 +88,7 @@ function readJobBrief(brief: string): { problem: string; work: string; done: str
           done: parsed.done ?? "",
           files: cleanStoredPack(parsed.files),
           deleted: parsed.deleted === true,
+          completed: parsed.completed === true,
         };
       }
     } catch {
@@ -155,6 +156,7 @@ function fromJob(row: JobRow): BoardJob {
     workerAddress: row.worker_address ?? undefined,
     bountySent: row.bounty_sent,
     bountyReceived: row.bounty_received,
+    completed: ask.completed,
     deleted: ask.deleted,
     createdAt: stamp(row.created_at),
   };

@@ -6,7 +6,7 @@ import { FieldLabel, PrimaryButton, TextInput, cn } from "@/components/ui";
 import { currentBtcUsd, ensureBtcRate, usdFromSats, usdRateIsApproximate } from "@/lib/btc-rate";
 import { payTargets } from "@/lib/payouts";
 import { rememberReturn } from "@/lib/return-to";
-import { TIP_MAX_SAT, TIP_MIN_SAT, amountRefusal, dollarsText, dollarsToSats, lookupProfileByName } from "@/lib/standing-invoice";
+import { TIP_MAX_SAT, TIP_MIN_SAT, amountRefusal, dollarsText, dollarsToSats, lookupProfileByName, peekStanding } from "@/lib/standing-invoice";
 import { useParty } from "@/lib/store";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 
@@ -49,14 +49,26 @@ export function TipButton({ userId }: { userId: string }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [target, setTarget] = useState<{ id: string; name: string; amountSat: number; dollarsLabel: string } | null>(null);
+  const [jarSats, setJarSats] = useState<number | null>(null);
   const { preferred, others } = payTargets(person);
   const shownName = person?.name || "this producer";
   const rate = currentBtcUsd();
   const previewSats = chosenSats(amount, unit, rate);
 
   useEffect(() => {
-    if (open) void ensureBtcRate();
-  }, [open]);
+    if (!open) return;
+    let live = true;
+    void (async () => {
+      await ensureBtcRate();
+      const sats = dollarsToSats("1", currentBtcUsd());
+      if (!sats) return;
+      const peeked = await peekStanding(id, sats);
+      if (live) setJarSats(peeked && "invoice" in peeked ? sats : null);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [open, id]);
 
   function close() {
     setOpen(false);
@@ -157,8 +169,16 @@ export function TipButton({ userId }: { userId: string }) {
               ) : (
                 <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => void start(event)}>
                   <p className="text-sm leading-relaxed text-muted">
-                    Tip {shownName} directly. {TIP_MIN_SAT.toLocaleString("en-US")} sats ({dollarsText(TIP_MIN_SAT, rate)}) to {TIP_MAX_SAT.toLocaleString("en-US")} sats ({dollarsText(TIP_MAX_SAT, rate)}). Nothing leaves your wallet until you confirm.
+                    {jarSats ? `Tip jar requests $1. A tip stays open for about an hour after they last opened their wallet.` : `Tip ${shownName} directly. A tip stays open for about an hour after they last opened their wallet.`} Nothing leaves your wallet until you confirm.
                   </p>
+                  {jarSats ? (
+                    <PrimaryButton
+                      type="button"
+                      onClick={() => setTarget({ id, name: shownName, amountSat: jarSats, dollarsLabel: "$1.00" })}
+                    >
+                      Pay $1.00
+                    </PrimaryButton>
+                  ) : null}
                   <div>
                     <FieldLabel htmlFor="tip-name">Username</FieldLabel>
                     <TextInput id="tip-name" value={name} onChange={(event) => setName(event.target.value.slice(0, 32))} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={32} />

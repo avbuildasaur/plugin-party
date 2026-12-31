@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { amountRefusal, bountyWork, dollarsToSats, invoiceNeedsRefresh, liveForAmount, paidInvoice, standingSats } from "./standing-invoice.ts";
+import { amountRefusal, bountyPayable, bountyWork, dollarsToSats, invoiceNeedsRefresh, liveForAmount, paidInvoice, standingSats } from "./standing-invoice.ts";
 
 const RATE = 49_300;
 
@@ -35,6 +35,15 @@ test("a live invoice refreshes inside an hour and a fresh one is kept", () => {
   assert.equal(invoiceNeedsRefresh(now + 30 * 60 * 1000, now), true);
   assert.equal(invoiceNeedsRefresh(now + 2 * 60 * 60 * 1000, now), false);
   assert.equal(liveForAmount(rows, 4000, now)?.id, "fresh");
+});
+
+test("a bounty can be paid only after it is complete and inside the cap", () => {
+  const job = { completed: true, bountySent: false, assigneeId: "worker", bountySats: 2000 };
+  assert.equal(bountyPayable(job), true);
+  assert.equal(bountyPayable({ ...job, completed: false }), false);
+  assert.equal(bountyPayable({ ...job, bountySent: true }), false);
+  assert.equal(bountyPayable({ ...job, assigneeId: undefined }), false);
+  assert.equal(bountyPayable({ ...job, bountySats: 50_001 }), false);
 });
 
 test("only an accepted in-range bounty is prepared", () => {

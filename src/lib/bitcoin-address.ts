@@ -6,6 +6,14 @@
  */
 export const MAINNET_ACCOUNT_CAP_SAT = 300_000;
 export const MAINNET_VTXO_CAP_SAT = 50_000;
+/** The smallest on-chain payment the wallet will take. Smaller amounts belong on a tip. */
+export const ONCHAIN_MIN_SAT = 1_000;
+
+/** Shown while adding funds. About $150 at the price this design was measured against. */
+export function accountHoldLine(usdPerBtc: number): string {
+  const dollars = Number.isFinite(usdPerBtc) && usdPerBtc > 0 ? Math.round((MAINNET_ACCOUNT_CAP_SAT / 100_000_000) * usdPerBtc) : 150;
+  return `This wallet holds at most ${MAINNET_ACCOUNT_CAP_SAT.toLocaleString("en-US")} sats, about $${dollars.toLocaleString("en-US")}. A larger payment cannot land.`;
+}
 
 const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const GENERATORS = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
@@ -58,6 +66,48 @@ function convertBits(data: number[], from: number, to: number, pad: boolean): nu
     return null;
   }
   return out;
+}
+
+/** A rough size for the warning shown before a job quote. The quote is the fee that is actually charged. */
+export const JOB_FEE_VBYTES = 250;
+
+export function estimatedJobFeeSat(satPerVbyte: number): number | null {
+  if (!Number.isFinite(satPerVbyte) || satPerVbyte <= 0 || satPerVbyte > 10_000) return null;
+  return Math.ceil(satPerVbyte * JOB_FEE_VBYTES);
+}
+
+export function jobFeeWarning(feeSat: number | null, bountySat: number): string | null {
+  if (feeSat === null || !Number.isSafeInteger(bountySat) || bountySat <= 0 || feeSat * 2 <= bountySat) return null;
+  return `The network fee is about ${feeSat.toLocaleString("en-US")} sats right now, more than half this bounty. The quote is the fee you actually pay.`;
+}
+
+/** Refuse a job payment whose quote is not the bounty, on-chain, and for this address. */
+export function jobQuoteRefusal(
+  quote: { amountSat: number; rail?: string; destinationSummary?: string },
+  address: string,
+  amountSat: number,
+): string | null {
+  if (!isMainnetBoardingAddress(address)) return "That is not a mainnet bitcoin address. Nothing was sent.";
+  if (!Number.isSafeInteger(amountSat) || amountSat < ONCHAIN_MIN_SAT) {
+    return `This bounty is under ${ONCHAIN_MIN_SAT.toLocaleString("en-US")} sats. Nothing was sent.`;
+  }
+  if (amountSat > MAINNET_VTXO_CAP_SAT) {
+    return `A single payment can be at most ${MAINNET_VTXO_CAP_SAT.toLocaleString("en-US")} sats. Nothing was sent.`;
+  }
+  if (quote.amountSat !== amountSat) return "The quote was for a different amount. Nothing was sent.";
+  if (quote.rail === "lightning") return "That quote was not for a bitcoin address. Nothing was sent.";
+  const dest = quote.destinationSummary?.trim().toLowerCase() ?? "";
+  if (dest && !dest.includes(address)) return "The quote was for a different address. Nothing was sent.";
+  return null;
+}
+
+/** A finished job pays the profile address if it is a real mainnet address, otherwise the address saved on that job. */
+export function jobPayAddress(profileAddress: string | undefined, savedAddress: string | undefined): string | null {
+  const profile = profileAddress?.trim().toLowerCase() ?? "";
+  if (isMainnetBoardingAddress(profile)) return profile;
+  const saved = savedAddress?.trim().toLowerCase() ?? "";
+  if (isMainnetBoardingAddress(saved)) return saved;
+  return null;
 }
 
 /** True for a lowercase mainnet native SegWit or Taproot address with a valid checksum. */

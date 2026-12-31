@@ -11,6 +11,7 @@ test("the BOLT 11 spec vector keeps its amount, timestamp, and 60-second expiry"
   assert.equal(parsed.timestamp, 1_496_314_658);
   assert.equal(parsed.expirySeconds, 60);
   assert.equal(parsed.expiresAt, 1_496_314_658 + 60);
+  assert.equal(parsed.paymentHash, "0001020304050607080900010203040506070809000102030405060708090102");
 });
 
 test("a signet or testnet invoice is not payable", () => {

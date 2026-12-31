@@ -1,28 +1,24 @@
 import { useEffect, useRef } from "react";
 import { useWalletActivity, useWalletReceive } from "@lightninglabs/wavelength-react";
-import { currentBtcUsd, ensureBtcRate } from "@/lib/btc-rate";
-import { useJobBoard, type BoardJob, type BoardThread } from "@/lib/job-board";
+import { payableInvoice } from "@/lib/bolt11";
 import { payKeyPublic, signInvoice } from "@/lib/pay-key";
+import { notifyOwn } from "@/lib/notifications";
+import { currentBtcUsd, ensureBtcRate } from "@/lib/btc-rate";
 import {
-  bountyWork,
-  invoiceNeedsRefresh,
-  listOwnBounties,
   listOwnStanding,
   listWaitingRequests,
   liveForAmount,
   paidInvoice,
   publishPayKey,
   readyTipRequest,
-  replaceBounty,
   replaceStanding,
   standingSats,
 } from "@/lib/standing-invoice";
-import { payableInvoice } from "@/lib/bolt11";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 
 let lock = false;
 
-async function issuedInvoice(receive: (req: { amountSat: number; memo?: string }) => Promise<{ invoice?: string }>, amountSat: number, memo: string) {
+async function issued(receive: (req: { amountSat: number; memo?: string }) => Promise<{ invoice?: string }>, amountSat: number, memo: string) {
   const result = await receive({ amountSat, memo });
   const invoice = payableInvoice(result.invoice ?? "", amountSat, Date.now());
   if (!invoice) return null;
@@ -31,57 +27,29 @@ async function issuedInvoice(receive: (req: { amountSat: number; memo?: string }
   return { ...invoice, signature };
 }
 
-async function maintain(
-  userId: string,
-  receive: (req: { amountSat: number; memo?: string }) => Promise<{ invoice?: string }>,
-  jobs: BoardJob[],
-  threads: BoardThread[],
-  paid: ReadonlySet<string>,
-) {
-  if (lock) return;
-  lock = true;
-  try {
-    const publicKey = await payKeyPublic();
-    if (!publicKey || !(await publishPayKey(publicKey))) return;
-    await ensureBtcRate();
-    const now = Date.now();
-    for (const amount of standingSats(currentBtcUsd())) {
-      const rows = await listOwnStanding();
-      const current = liveForAmount(rows, amount, now);
-      const spent = current?.invoice ? paid.has(current.invoice.replace(/\s+/g, "").toLowerCase()) : false;
-      if (current && !spent && current.signature && !invoiceNeedsRefresh(current.expiresAtMs, now)) continue;
-      const drop = rows.filter((row) => row.amountSat === amount && !row.consumed).map((row) => row.id);
-      const invoice = await issuedInvoice(receive, amount, "Tip");
-      if (!invoice) continue;
-      await replaceStanding(drop, { userId, amountSat: amount, invoice: invoice.invoice, expiresAtMs: invoice.expiresAtMs, signature: invoice.signature });
-    }
-    for (const request of await listWaitingRequests(userId)) {
-      if (request.expiresAtMs <= Date.now()) continue;
-      const invoice = await issuedInvoice(receive, request.amountSat, "Tip");
-      if (!invoice) continue;
-      await readyTipRequest(request.id, invoice.invoice, invoice.signature);
-    }
-    const open = await listOwnBounties();
-    for (const work of bountyWork(userId, jobs, threads)) {
-      const current = open.find((row) => row.threadId === work.threadId && row.amountSat === work.amountSat);
-      if (current && current.signature && !invoiceNeedsRefresh(current.expiresAtMs, Date.now())) continue;
-      const drop = open.filter((row) => row.threadId === work.threadId).map((row) => row.id);
-      const invoice = await issuedInvoice(receive, work.amountSat, "Bounty");
-      if (!invoice) continue;
-      await replaceBounty(drop, {
-        workerId: userId,
-        jobId: work.jobId,
-        threadId: work.threadId,
-        amountSat: work.amountSat,
-        invoice: invoice.invoice,
-        expiresAtMs: invoice.expiresAtMs,
-        signature: invoice.signature,
-      });
-    }
-  } catch {
-    // A failed invoice is not stored and not shown. The next minute tries again.
-  } finally {
-    lock = false;
+/** Keep $1, $2, and $5 ready. A still-valid one is left alone, so the other person can pay it while this wallet is closed. */
+async function stockJar(userId: string, receive: (req: { amountSat: number; memo?: string }) => Promise<{ invoice?: string }>, paid: ReadonlySet<string>) {
+  await ensureBtcRate();
+  const now = Date.now();
+  for (const amount of standingSats(currentBtcUsd())) {
+    const rows = await listOwnStanding();
+    const live = liveForAmount(rows, amount, now);
+    const spent = live?.invoice ? paid.has(live.invoice.replace(/\s+/g, "").toLowerCase()) : false;
+    if (live && !spent && live.signature) continue;
+    if (rows.some((row) => row.amountSat === amount && !row.consumed && row.expiresAtMs <= now)) void notifyOwn("tip_expired", `tip:${amount}`);
+    const drop = rows.filter((row) => row.amountSat === amount && !row.consumed).map((row) => row.id);
+    const invoice = await issued(receive, amount, "Tip");
+    if (!invoice) continue;
+    await replaceStanding(drop, { userId, amountSat: amount, invoice: invoice.invoice, expiresAtMs: invoice.expiresAtMs, signature: invoice.signature });
+  }
+}
+
+async function answerWaiting(userId: string, receive: (req: { amountSat: number; memo?: string }) => Promise<{ invoice?: string }>) {
+  for (const request of await listWaitingRequests(userId)) {
+    if (request.expiresAtMs <= Date.now()) continue;
+    const invoice = await issued(receive, request.amountSat, "Tip");
+    if (!invoice) continue;
+    await readyTipRequest(request.id, invoice.invoice, invoice.signature);
   }
 }
 
@@ -89,8 +57,6 @@ export function WalletKeeper() {
   const { user } = useSupabaseAuth();
   const { receive } = useWalletReceive();
   const activity = useWalletActivity();
-  const jobs = useJobBoard((state) => state.jobs);
-  const threads = useJobBoard((state) => state.threads);
   const receiveRef = useRef(receive);
   const activityRef = useRef(activity);
   receiveRef.current = receive;
@@ -100,17 +66,31 @@ export function WalletKeeper() {
     if (!user) return;
     const userId = user.id;
     const run = () => {
-      const paid = new Set<string>();
-      for (const entry of activityRef.current) {
-        const invoice = paidInvoice(entry);
-        if (invoice) paid.add(invoice);
-      }
-      void maintain(userId, (req) => receiveRef.current(req), jobs, threads, paid);
+      if (lock) return;
+      lock = true;
+      void (async () => {
+        try {
+          const publicKey = await payKeyPublic();
+          if (!publicKey || !(await publishPayKey(publicKey))) return;
+          const take = (req: { amountSat: number; memo?: string }) => receiveRef.current(req);
+          const paid = new Set<string>();
+          for (const entry of activityRef.current) {
+            const invoice = paidInvoice(entry);
+            if (invoice) paid.add(invoice);
+          }
+          await stockJar(userId, take, paid);
+          await answerWaiting(userId, take);
+        } catch {
+          // A failed answer is not stored. The next pass tries again.
+        } finally {
+          lock = false;
+        }
+      })();
     };
     run();
-    const timer = window.setInterval(run, 60_000);
+    const timer = window.setInterval(run, 15_000);
     return () => window.clearInterval(timer);
-  }, [user, jobs, threads]);
+  }, [user]);
 
   return null;
 }

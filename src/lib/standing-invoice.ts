@@ -68,6 +68,11 @@ export function liveForAmount(rows: StandingRow[], amountSat: number, nowMs: num
   return live.sort((a, b) => b.expiresAtMs - a.expiresAtMs)[0] ?? null;
 }
 
+/** The poster can send the bounty only after the job is marked complete, and only inside the wallet cap. */
+export function bountyPayable(job: { completed?: boolean; bountySent?: boolean; assigneeId?: string; bountySats: number }): boolean {
+  return Boolean(job.completed && job.assigneeId && !job.bountySent && job.bountySats >= TIP_MIN_SAT && job.bountySats <= TIP_MAX_SAT);
+}
+
 export function bountyWork(
   userId: string,
   jobs: { id: string; assigneeId?: string; status: string; bountySats: number }[],

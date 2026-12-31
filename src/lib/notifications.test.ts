@@ -37,6 +37,11 @@ test("each event reads as one line for the other person", () => {
   );
   assert.equal(describeNotice({ kind: "gas", actorName: "Nova", targetId: post }).text, "Nova gassed your note.");
   assert.equal(describeNotice({ kind: "super_fire", actorName: "Nova", targetId: post }).text, "Nova super fired your note.");
+  assert.equal(describeNotice({ kind: "tip_expired", actorName: "Nova", targetId: null }).text, "Your $1 tip jar expired. Open your wallet to turn it back on.");
+  assert.equal(
+    describeNotice({ kind: "bounty_paid", actorName: "Alex", targetId: "job-1", jobTitle: "tune the vocal" }).text,
+    "Alex paid the bounty for tune the vocal. It is waiting for a block, then it shows in your wallet.",
+  );
   assert.equal(
     describeNotice({ kind: "plugin_post", actorName: "Nova", targetId: post, pluginName: "Pro-Q" }).text,
     "Nova posted on Pro-Q.",

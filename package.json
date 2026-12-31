@@ -17,7 +17,7 @@
     "preview:stop": "node scripts/preview.mjs stop",
     "typecheck": "tsc --noEmit",
     "check:auth": "node scripts/check-auth-invariant.mjs",
-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/bitcoin-address.test.ts src/lib/preview-path-prefix.test.ts src/lib/song-day.test.ts src/lib/boarding-pending.test.ts src/lib/ranking.test.ts src/lib/hygiene.test.ts src/lib/notifications.test.ts src/lib/bolt11.test.ts src/lib/pay-key.test.ts src/lib/standing-invoice.test.ts src/lib/account-wallet.test.ts src/lib/avatar-proxy.test.ts src/lib/wallet-device.test.ts server/coep.test.ts server/esplora-proxy.test.ts",
+    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/bitcoin-address.test.ts src/lib/preview-path-prefix.test.ts src/lib/song-day.test.ts src/lib/boarding-pending.test.ts src/lib/ranking.test.ts src/lib/hygiene.test.ts src/lib/notifications.test.ts src/lib/bolt11.test.ts src/lib/pay-key.test.ts src/lib/standing-invoice.test.ts src/lib/payments/payments.test.ts src/lib/account-wallet.test.ts src/lib/avatar-proxy.test.ts src/lib/wallet-device.test.ts server/coep.test.ts server/esplora-proxy.test.ts",
     "lint": "eslint .",
     "format": "prettier --write ."
   },

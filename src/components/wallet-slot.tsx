@@ -21,9 +21,15 @@ export function WalletSlot({ children }: { children: ReactNode }) {
       return;
     }
     if (!window.crossOriginIsolated) {
+      if (sessionStorage.getItem("plugin-party-isolate-reload") !== "1") {
+        sessionStorage.setItem("plugin-party-isolate-reload", "1");
+        window.location.reload();
+        return;
+      }
       setBootError("The wallet needs this page to load on its own. Isolation is not on, so the wallet cannot start.");
       return;
     }
+    sessionStorage.removeItem("plugin-party-isolate-reload");
     try {
       setReady(walletEngine());
     } catch (error) {

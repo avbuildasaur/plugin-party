@@ -3,7 +3,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { TipQr } from "@/components/tip-qr";
 import { ThemedAudio } from "@/components/themed-audio";
-import { UsernamePay } from "@/components/username-pay";
+import { JobPay } from "@/components/job-pay";
 import { Avatar, cn, FieldLabel, GhostButton, LimitWarning, Pill, PrimaryButton, TextInput } from "@/components/ui";
 import {
   formatBounty,
@@ -23,8 +23,9 @@ import {
 } from "@/lib/job-board";
 import { uploadJobZip, uploadReferenceSound, jobZipDownloadUrl, soundPublicUrl, isRealProfile } from "@/lib/remote";
 import { rememberReturn } from "@/lib/return-to";
-import { amountRefusal } from "@/lib/standing-invoice";
-import { currentBtcUsd } from "@/lib/btc-rate";
+import { bountyPayable } from "@/lib/standing-invoice";
+import { MAINNET_VTXO_CAP_SAT, ONCHAIN_MIN_SAT, estimatedJobFeeSat, isMainnetBoardingAddress, jobFeeWarning, jobPayAddress } from "@/lib/bitcoin-address";
+import { useParty } from "@/lib/store";
 import { SONG_MAX_BYTES, isAudioFile, prepareSongLink, songFileTitle } from "@/lib/song-day";
 
 type FilterId = "all" | "auto";
@@ -314,17 +315,23 @@ function Composer({
   );
 }
 
-function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
+function PayBlock({ job, actor, payNonce = 0 }: { job: BoardJob; actor: BoardActor; payNonce?: number }) {
   const setWorkerAddress = useJobBoard((state) => state.setWorkerAddress);
   const markBountySent = useJobBoard((state) => state.markBountySent);
   const markBountyReceived = useJobBoard((state) => state.markBountyReceived);
   const markComplete = useJobBoard((state) => state.markComplete);
+  const people = useParty((state) => state.users);
+  const payTo = jobPayAddress(people.find((person) => person.id === job.assigneeId)?.tipAddress, job.workerAddress);
   const [address, setAddress] = useState(job.workerAddress ?? "");
   const [copied, setCopied] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [addressNote, setAddressNote] = useState("");
+  const [feeWarning, setFeeWarning] = useState("");
+  const sectionRef = useRef<HTMLElement>(null);
   const mine = ownsJob(job, actor.id);
   const worker = job.assigneeId === actor.id;
   const shown = (worker ? address : job.workerAddress) || "";
+  const payable = bountyPayable(job);
 
   useEffect(() => {
     setAddress(job.workerAddress ?? "");
@@ -333,6 +340,28 @@ function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
   useEffect(() => {
     setPaying(false);
   }, [job.id]);
+
+  useEffect(() => {
+    if (!mine || !payable) return;
+    let stop = false;
+    void fetch("https://mempool.space/api/v1/fees/recommended")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { halfHourFee?: number } | null) => {
+        if (stop || !body) return;
+        const warning = jobFeeWarning(estimatedJobFeeSat(body.halfHourFee ?? 0), job.bountySats);
+        setFeeWarning(warning ?? "");
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [mine, payable, job.bountySats]);
+
+  useEffect(() => {
+    if (payNonce < 1 || !payable || !mine) return;
+    setPaying(true);
+    sectionRef.current?.scrollIntoView({ block: "nearest" });
+  }, [payNonce, payable, mine]);
 
   async function copy() {
     if (!job.workerAddress) return;
@@ -345,31 +374,45 @@ function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
   }
 
   return (
-    <section className="mt-5 border-2 border-line bg-bg p-3">
+    <section ref={sectionRef} className="mt-5 border-2 border-line bg-bg p-3">
       <h3 className="font-display text-xl font-bold">Bounty</h3>
       <p className="mt-1 text-sm leading-relaxed text-muted">
-        {formatBounty(job.bountySats)} to {job.assigneeName || "the producer"} when the pass is done.
+        {formatBounty(job.bountySats)} to {job.assigneeName || "the producer"} when the pass is done. A finished job is paid to their bitcoin address, so it can be paid days later. A tip is separate, and that one only stays open for about an hour.
       </p>
-      {mine && job.assigneeId && !job.bountySent ? (
+      {job.done ? <p className="mt-2 text-sm leading-relaxed">Done when: {job.done}</p> : null}
+      {mine && job.assigneeId && !job.bountySent && !job.completed ? (
+        <p className="mt-3 text-sm leading-relaxed text-muted">Mark the job complete before paying. Nothing has been sent.</p>
+      ) : null}
+      {mine && payable && job.assigneeId ? (
         <div className="mt-3">
-          {job.bountySats > 50_000 ? (
+          {job.bountySats < ONCHAIN_MIN_SAT ? (
             <p className="text-sm leading-relaxed text-muted">
-              Pay {job.assigneeName || "the producer"} {formatUsd(job.bountySats)}. {amountRefusal(job.bountySats, currentBtcUsd())} Use the address under Advanced.
+              This bounty is under {ONCHAIN_MIN_SAT.toLocaleString("en-US")} sats, which is the smallest payment a bitcoin address will take. Nothing was sent.
+            </p>
+          ) : job.bountySats > 50_000 ? (
+            <p className="text-sm leading-relaxed text-muted">
+              This bounty is above {MAINNET_VTXO_CAP_SAT.toLocaleString("en-US")} sats, which is the most one payment can send. Nothing was sent.
+            </p>
+          ) : !payTo ? (
+            <p className="text-sm leading-relaxed text-muted">
+              {job.assigneeName || "The producer"} has not published a bitcoin address yet. Nothing can be sent. They do that once from their wallet, and then you can pay this whenever you want.
             </p>
           ) : paying ? (
-            <UsernamePay
-              recipientId={job.assigneeId}
+            <JobPay
               recipientName={job.assigneeName || "the producer"}
+              address={payTo}
               amountSat={job.bountySats}
               dollarsLabel={formatUsd(job.bountySats)}
-              jobId={job.id}
               onPaid={() => markBountySent(job.id, actor)}
               onCancel={() => setPaying(false)}
             />
           ) : (
-            <button type="button" onClick={() => setPaying(true)} className="text-sm font-semibold text-fg">
-              Pay {job.assigneeName || "the producer"} {formatUsd(job.bountySats)}.
-            </button>
+            <>
+              {feeWarning ? <p className="mb-2 text-sm leading-relaxed text-tan">{feeWarning}</p> : null}
+              <button type="button" onClick={() => setPaying(true)} className="text-sm font-semibold text-fg">
+                Pay {job.assigneeName || "the producer"} {formatUsd(job.bountySats)} to their bitcoin address.
+              </button>
+            </>
           )}
         </div>
       ) : null}
@@ -395,7 +438,13 @@ function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
             className="mt-3"
             onSubmit={(event) => {
               event.preventDefault();
-              setWorkerAddress(job.id, actor, address);
+              const next = address.trim().toLowerCase();
+              if (!isMainnetBoardingAddress(next)) {
+                setAddressNote("Enter a mainnet address that starts with bc1. Nothing was saved.");
+                return;
+              }
+              setAddressNote("");
+              setWorkerAddress(job.id, actor, next);
             }}
           >
             <FieldLabel htmlFor="receive-address">Payout address</FieldLabel>
@@ -403,12 +452,13 @@ function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
               id="receive-address"
               value={address}
               onChange={(event) => setAddress(event.target.value)}
-              placeholder="bc1… or a lightning address"
+              placeholder="bc1…"
               autoComplete="off"
             />
             <GhostButton type="submit" className="mt-2">
               Save address
             </GhostButton>
+            {addressNote ? <p className="mt-2 text-sm text-tan">{addressNote}</p> : null}
           </form>
         ) : null}
         {shown && !worker ? (
@@ -421,9 +471,9 @@ function PayBlock({ job, actor }: { job: BoardJob; actor: BoardActor }) {
           </div>
         ) : null}
         {!shown && mine ? <p className="mt-3 text-sm text-muted">No receive address yet.</p> : null}
-        {mine && !job.bountySent ? (
+        {mine && job.completed && !job.bountySent ? (
           <PrimaryButton type="button" className="mt-3" onClick={() => markBountySent(job.id, actor)} disabled={!job.workerAddress}>
-            Mark paid
+            I paid them outside Plugin Party
           </PrimaryButton>
         ) : null}
       </details>
@@ -435,10 +485,12 @@ function OwnerThread({
   thread,
   actor,
   jobOpen,
+  onPay,
 }: {
   thread: BoardThread;
   actor: BoardActor;
   jobOpen: boolean;
+  onPay?: () => void;
 }) {
   const acceptThread = useJobBoard((state) => state.acceptThread);
   const declineThread = useJobBoard((state) => state.declineThread);
@@ -463,6 +515,11 @@ function OwnerThread({
             Decline
           </GhostButton>
         </div>
+      ) : null}
+      {onPay ? (
+        <button type="button" onClick={onPay} className="mt-3 text-sm font-semibold text-fg">
+          Pay {thread.workerName} to their bitcoin address
+        </button>
       ) : null}
       <Composer placeholder={`Reply to ${thread.workerName}`} onSend={(body) => reply(thread.id, actor, body)} />
     </section>
@@ -490,6 +547,7 @@ function JobDrawer({
     [allThreads, job.id],
   );
   const sendMessage = useJobBoard((state) => state.sendMessage);
+  const reply = useJobBoard((state) => state.reply);
   const claimJob = useJobBoard((state) => state.claimJob);
   const setAccess = useJobBoard((state) => state.setAccess);
   const deleteJob = useJobBoard((state) => state.deleteJob);
@@ -501,6 +559,7 @@ function JobDrawer({
   const [claimAddress, setClaimAddress] = useState("");
   const [saved, setSaved] = useState(false);
   const [writing, setWriting] = useState(false);
+  const [payNonce, setPayNonce] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -512,6 +571,7 @@ function JobDrawer({
     setSaved(false);
     setClaimAddress("");
     setWriting(false);
+    setPayNonce(0);
     title.current?.focus();
   }, [job.id, job.autoAccept, allowKey]);
 
@@ -670,6 +730,9 @@ function JobDrawer({
             <div className="mt-4">
               <MessageList threadId={ownThread.id} actorId={actor.id} />
               {ownThread.status === "declined" ? <p className="mt-3 text-sm text-tan">They passed on this one.</p> : null}
+              {ownThread.status === "accepted" ? (
+                <Composer placeholder="Send the pass" onSend={(body) => reply(ownThread.id, actor, body)} />
+              ) : null}
             </div>
           ) : null}
 
@@ -748,13 +811,23 @@ function JobDrawer({
                 <p className="text-sm text-muted">Nobody has written yet.</p>
               ) : (
                 threads.map((thread) => (
-                  <OwnerThread key={thread.id} thread={thread} actor={actor} jobOpen={job.status === "open"} />
+                  <OwnerThread
+                    key={thread.id}
+                    thread={thread}
+                    actor={actor}
+                    jobOpen={job.status === "open"}
+                    onPay={
+                      thread.status === "accepted" && thread.workerId === job.assigneeId && bountyPayable(job)
+                        ? () => setPayNonce((current) => current + 1)
+                        : undefined
+                    }
+                  />
                 ))
               )}
             </div>
           ) : null}
 
-          {job.status === "filled" && (mine || job.assigneeId === actor.id) ? <PayBlock job={job} actor={actor} /> : null}
+          {job.status === "filled" && (mine || job.assigneeId === actor.id) ? <PayBlock job={job} actor={actor} payNonce={payNonce} /> : null}
         </div>
       </aside>
     </div>

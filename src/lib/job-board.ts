@@ -519,13 +519,16 @@ export const useJobBoard = create<JobBoardState>()(
       reply: (threadId, actor, body, audio) => {
         const thread = get().threads.find((item) => item.id === threadId);
         const job = thread ? get().jobs.find((item) => item.id === thread.jobId) : undefined;
-        if (!thread || !job || !ownsJob(job, actor.id)) return;
+        if (!thread || !job) return;
+        const party = ownsJob(job, actor.id) || thread.workerId === actor.id;
+        if (!party) return;
         const message = messageFrom(threadId, actor, body, audio);
         if (!message) return;
         set({ messages: [...get().messages, message] });
         if (message.audio) saveClip(message.id, message.audio);
         pushMessage(message);
-        void pushNotices([{ userId: thread.workerId, actorId: actor.id, kind: "job_message", targetId: job.id }]);
+        const other = ownsJob(job, actor.id) ? thread.workerId : job.posterId;
+        if (other) void pushNotices([{ userId: other, actorId: actor.id, kind: "job_message", targetId: job.id }]);
       },
       acceptThread: (threadId, actor) => {
         const thread = get().threads.find((item) => item.id === threadId);
@@ -635,13 +638,13 @@ export const useJobBoard = create<JobBoardState>()(
         pushJob(get().jobs.find((item) => item.id === jobId));
       },
       markBountySent: (jobId, actor) => {
+        const job = get().jobs.find((item) => item.id === jobId);
+        if (!job || !ownsJob(job, actor.id) || job.status !== "filled" || job.bountySent) return;
         set({
-          jobs: get().jobs.map((job) => {
-            if (job.id !== jobId || !ownsJob(job, actor.id) || job.status !== "filled") return job;
-            return { ...job, bountySent: true };
-          }),
+          jobs: get().jobs.map((item) => (item.id === jobId ? { ...item, bountySent: true } : item)),
         });
         pushJob(get().jobs.find((item) => item.id === jobId));
+        if (job.assigneeId) void pushNotices([{ userId: job.assigneeId, actorId: actor.id, kind: "bounty_paid", targetId: job.id }]);
       },
       markBountyReceived: (jobId, actor) => {
         set({

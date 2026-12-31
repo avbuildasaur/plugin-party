@@ -6,6 +6,7 @@ import { GhostButton, PrimaryButton, TextInput } from "@/components/ui";
 import { payableInvoice } from "@/lib/bolt11";
 import { usdRateIsApproximate } from "@/lib/btc-rate";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
+import { notePayWaiting } from "@/lib/payments/ledger";
 import { thisDeviceCannotRunWallet } from "@/lib/wallet-device";
 import {
   claimBounty,
@@ -25,16 +26,41 @@ function quoteStillGood(quote: PrepareSendResult): boolean {
   return Date.now() / 1000 < quote.expiresAtUnix - 5;
 }
 
-export function walletPayHref(input: { recipientId: string; recipientName: string; amountSat: number; dollarsLabel: string; jobId?: string }): string {
-  const params = new URLSearchParams({
-    tip: input.recipientId,
-    name: input.recipientName.slice(0, 32),
-    sats: String(input.amountSat),
-    usd: input.dollarsLabel.slice(0, 32),
-  });
-  if (input.jobId) params.set("job", input.jobId);
+export function walletPayHref(input: { requestId?: string; jobId?: string }): string {
+  const params = new URLSearchParams();
+  if (input.requestId) params.set("request", input.requestId);
+  else if (input.jobId) params.set("job", input.jobId);
   const prefix = typeof window === "undefined" ? "" : (previewPathPrefix(window.location.hostname, window.location.pathname) ?? "");
-  return `${prefix}/wallet?${params.toString()}`;
+  const query = params.toString();
+  return `${prefix}/wallet${query ? `?${query}` : ""}`;
+}
+
+function OpenWalletTab({ recipientId, amountSat, jobId }: { recipientId: string; amountSat: number; jobId?: string }) {
+  const [opening, setOpening] = useState(false);
+  async function open() {
+    setOpening(true);
+    try {
+      if (jobId) {
+        window.open(walletPayHref({ jobId }), "_blank", "noopener,noreferrer");
+        return;
+      }
+      const created = await createTipRequest(recipientId, amountSat);
+      if (!created || "missing" in created) return;
+      window.open(walletPayHref({ requestId: created.id }), "_blank", "noopener,noreferrer");
+    } finally {
+      setOpening(false);
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => void open()}
+      disabled={opening}
+      className="mt-3 inline-flex h-11 items-center border-2 border-lime bg-lime px-4 text-sm font-bold text-ink disabled:opacity-50"
+    >
+      {opening ? "Opening…" : "Open My Wallet to pay"}
+    </button>
+  );
 }
 
 export function UsernamePay(props: {
@@ -61,14 +87,7 @@ export function UsernamePay(props: {
     return (
       <div className="mt-4">
         <p className="text-sm leading-relaxed text-muted">The wallet needs this page to load on its own. Isolation is not on, so the wallet cannot start.</p>
-        <a
-          href={walletPayHref(props)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 inline-flex h-11 items-center border-2 border-lime bg-lime px-4 text-sm font-bold text-ink"
-        >
-          Open My Wallet to pay
-        </a>
+        <OpenWalletTab recipientId={props.recipientId} amountSat={props.amountSat} jobId={props.jobId} />
       </div>
     );
   }
@@ -178,6 +197,7 @@ function PaySession({
     requestRef.current = created.id;
     modeRef.current = "request";
     setWaiting(true);
+    void notePayWaiting(recipientId);
   }
 
   useEffect(() => {
@@ -307,8 +327,8 @@ function PaySession({
       {waiting ? (
         <p className="text-sm leading-relaxed text-muted">
           {jobId
-            ? "We'll finish this the next time they open My Wallet. Nothing has left your wallet yet."
-            : `${recipientName} isn't here for that amount. We'll finish it the next time they open My Wallet. Nothing has left your wallet yet.`}
+            ? "That payout isn't available right now. Nothing left your wallet. It is payable again for about an hour after they next open their wallet."
+            : `${recipientName} isn't payable for that amount right now. Nothing left your wallet. It is payable again for about an hour after they next open their wallet.`}
         </p>
       ) : null}
       {quote ? (

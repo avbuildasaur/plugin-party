@@ -8,6 +8,10 @@ export const NOTIFICATION_KINDS = [
   "gas",
   "super_fire",
   "plugin_post",
+  "pay_waiting",
+  "tip_expired",
+  "bounty_expired",
+  "bounty_paid",
 ] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -96,5 +100,13 @@ export function describeNotice(input: {
       return { text: `${name} super fired your ${postWord}.`, href: postHref };
     case "plugin_post":
       return { text: `${name} posted on ${plugin}.`, href: postHref };
+    case "pay_waiting":
+      return { text: `${name} wants to tip you. Open your wallet to receive it.`, href: "/wallet" };
+    case "tip_expired":
+      return { text: "Your $1 tip jar expired. Open your wallet to turn it back on.", href: "/wallet" };
+    case "bounty_expired":
+      return { text: "A job payout expired. Open your wallet so it can be paid.", href: input.targetId ? `/jobs#${input.targetId}` : "/jobs" };
+    case "bounty_paid":
+      return { text: `${name} paid the bounty for ${job}. It is waiting for a block, then it shows in your wallet.`, href: jobHref };
   }
 }

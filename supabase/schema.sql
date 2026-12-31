@@ -588,7 +588,11 @@ create table if not exists public.notifications (
     'auto_accept_added',
     'gas',
     'super_fire',
-    'plugin_post'
+    'plugin_post',
+    'pay_waiting',
+    'tip_expired',
+    'bounty_expired',
+    'bounty_paid'
   )),
   actor_id uuid references public.profiles (id) on delete set null,
   target_id text,

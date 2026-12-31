@@ -43,6 +43,11 @@ export async function pushNotices(rows: NoticeDraft[]): Promise<void> {
   if (error && !missingTable(error.message)) console.error(error.message);
 }
 
+export async function notifyOwn(kind: "tip_expired" | "bounty_expired", targetId: string): Promise<void> {
+  const { error } = await supabase.rpc("notify_own", { p_kind: kind, p_target: targetId });
+  if (error && !missingTable(error.message)) console.error(error.message);
+}
+
 export async function notifyFollowers(pluginId: string, targetId: string): Promise<void> {
   if (!pluginId || !targetId) return;
   const { error } = await supabase.rpc("notify_followers", { p_plugin: pluginId, p_target: targetId });

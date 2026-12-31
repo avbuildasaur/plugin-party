@@ -14,6 +14,7 @@ export type Bolt11 = {
   timestamp: number;
   expirySeconds: number;
   expiresAt: number;
+  paymentHash: string | null;
 };
 
 function polymod(values: number[]): number {
@@ -45,6 +46,29 @@ function readGroups(data: number[], start: number, count: number): number | null
     value = value * 32 + group;
   }
   return value;
+}
+
+function bytesFromGroups(groups: number[]): number[] | null {
+  let acc = 0;
+  let bits = 0;
+  const out: number[] = [];
+  for (const value of groups) {
+    if (value < 0 || value > 31) return null;
+    acc = (acc << 5) | value;
+    bits += 5;
+    while (bits >= 8) {
+      bits -= 8;
+      out.push((acc >> bits) & 255);
+    }
+  }
+  if (bits > 0 && (acc << (8 - bits)) & 255) return null;
+  return out;
+}
+
+function hexHash(groups: number[]): string | null {
+  const bytes = bytesFromGroups(groups);
+  if (!bytes || bytes.length !== 32) return null;
+  return bytes.map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** Sats encoded in the human-readable part, null when the invoice has no amount, undefined when the amount is malformed. */
@@ -90,6 +114,7 @@ export function readBolt11(raw: string): Bolt11 | null {
   const timestamp = readGroups(body, 0, 7);
   if (timestamp === null || timestamp <= 0) return null;
   let expirySeconds = DEFAULT_EXPIRY_SECONDS;
+  let paymentHash: string | null = null;
   let pos = 7;
   while (pos < body.length) {
     if (pos + 3 > body.length) return null;
@@ -97,6 +122,11 @@ export function readBolt11(raw: string): Bolt11 | null {
     const len = body[pos + 1]! * 32 + body[pos + 2]!;
     pos += 3;
     if (pos + len > body.length) return null;
+    if (tag === 1) {
+      if (len !== 52) return null;
+      paymentHash = hexHash(body.slice(pos, pos + len));
+      if (!paymentHash) return null;
+    }
     if (tag === 6) {
       const seconds = len === 0 ? 0 : readGroups(body, pos, len);
       if (seconds === null || seconds > MAX_EXPIRY_SECONDS) return null;
@@ -104,7 +134,7 @@ export function readBolt11(raw: string): Bolt11 | null {
     }
     pos += len;
   }
-  return { amountSat, timestamp, expirySeconds, expiresAt: timestamp + expirySeconds };
+  return { amountSat, timestamp, expirySeconds, expiresAt: timestamp + expirySeconds, paymentHash };
 }
 
 /** The invoice a sender is allowed to pay: mainnet, exact sats, and still before its expiry. */

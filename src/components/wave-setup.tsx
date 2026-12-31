@@ -6,7 +6,8 @@ import { TipQr } from "@/components/tip-qr";
 import { WalletKeeper } from "@/components/wallet-keeper";
 import { WalletSlot } from "@/components/wallet-slot";
 import { WaveSpend } from "@/components/wave-spend";
-import { MAINNET_ACCOUNT_CAP_SAT, MAINNET_VTXO_CAP_SAT, isMainnetBoardingAddress } from "@/lib/bitcoin-address";
+import { MAINNET_ACCOUNT_CAP_SAT, MAINNET_VTXO_CAP_SAT, accountHoldLine, isMainnetBoardingAddress } from "@/lib/bitcoin-address";
+import { currentBtcUsd } from "@/lib/btc-rate";
 import { thisPhoneHasWallet, walletScreen } from "@/lib/account-wallet";
 import { formatUsd } from "@/lib/job-board";
 import { boardingAddressesInText, boardingAddressesInTx, boardingPending } from "@/lib/boarding-pending";
@@ -379,6 +380,7 @@ function LightningReceive() {
   return (
     <div>
       <h3 className="font-display text-xl font-bold">Receive over Lightning</h3>
+      <p className="mt-2 text-sm leading-relaxed text-muted">{accountHoldLine(currentBtcUsd())}</p>
       <p className="mt-2 text-sm leading-relaxed text-muted">
         This can be the first payment. You set the amount, someone pays the invoice, and it lands in the balance without a boarding address or a miner.
       </p>
@@ -735,6 +737,18 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
     }
   }
 
+  const askedForAddress = useRef(false);
+  useEffect(() => {
+    if (askedForAddress.current) return;
+    if (phase !== "ready" || !onMainnet || !user) return;
+    if (isMainnetBoardingAddress(existing) || isMainnetBoardingAddress(address)) return;
+    if (mnemonic && (!kept || !seedMatches)) return;
+    askedForAddress.current = true;
+    void onDeposit().catch(() => {
+      askedForAddress.current = false;
+    });
+  }, [phase, onMainnet, user, existing, address, mnemonic, kept, seedMatches]);
+
   async function onDeposit() {
     setStatus("");
     if (!onMainnet) {
@@ -1031,13 +1045,13 @@ function SetupForm({ onClose }: { onClose?: () => void }) {
             <div className="mt-6 border-t-2 border-line pt-4">
               <h3 className="font-display text-xl font-bold">On-chain address</h3>
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                An unconfirmed payment shows as incoming. Once it is in a block, it is in the balance, and it is not shown as incoming anymore. The sender pays the network fee. Leave this wallet unlocked so the coins can be swept on the next round. That sweep does not change the balance. A very small amount can cost more to sweep than it is worth.
+                An unconfirmed payment shows as incoming. Once it is in a block, it is in the balance the next time you open the wallet. Finished jobs are paid to this address, and it does not expire. Tips are separate: those stay open for about an hour after you close the wallet. The sender pays the network fee. A very small amount can cost more to send than it is worth.
               </p>
               <div className="mt-4">
                 <TipQr value={address} />
                 <p className="mt-3 break-all text-sm font-semibold">{address}</p>
                 <p className="mt-2 text-sm leading-relaxed text-muted">
-                  Send at most {MAINNET_VTXO_CAP_SAT.toLocaleString("en-US")} sats at a time. This wallet holds at most {MAINNET_ACCOUNT_CAP_SAT.toLocaleString("en-US")} sats.
+                  {accountHoldLine(currentBtcUsd())} Send at most {MAINNET_VTXO_CAP_SAT.toLocaleString("en-US")} sats at a time.
                 </p>
               </div>
             </div>

@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentType } from "react";
 import { PayCode } from "@/components/tip-qr";
 import { FieldLabel, GhostButton, LimitWarning, PrimaryButton, TextInput } from "@/components/ui";
 import { payTargets, payoutDestination } from "@/lib/payouts";
+import { listOwnStanding } from "@/lib/standing-invoice";
 import { savePayouts } from "@/lib/remote";
 import { isSolanaAddress, solanaAddressFromAccount } from "@/lib/solana";
 import { isMainnetBoardingAddress } from "@/lib/bitcoin-address";
@@ -22,6 +23,7 @@ export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean })
   const [label, setLabel] = useState("");
   const [browserWallet, setBrowserWallet] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
+  const [jarLeft, setJarLeft] = useState("");
   const address = person?.tipAddress ?? "";
   const enabled = Boolean(person?.tippingEnabled && address);
   const methods = person?.payouts ?? [];
@@ -66,6 +68,30 @@ export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean })
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [refreshFromServer, user]);
+
+  useEffect(() => {
+    if (!mine) return;
+    let stop = false;
+    const tick = async () => {
+      const rows = await listOwnStanding();
+      const now = Date.now();
+      const live = rows.filter((row) => !row.consumed && row.expiresAtMs > now);
+      if (stop) return;
+      if (!live.length) {
+        setJarLeft("");
+        return;
+      }
+      const soonest = Math.min(...live.map((row) => row.expiresAtMs));
+      const minutes = Math.max(1, Math.round((soonest - now) / 60_000));
+      setJarLeft(`Someone can still pay you for about ${minutes} minutes after you close this.`);
+    };
+    void tick();
+    const timer = window.setInterval(() => void tick(), 60_000);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
+  }, [mine]);
 
   if (!mine && !shownPreferred && !solanaAddress) return null;
 
@@ -187,6 +213,10 @@ export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean })
       {mine ? (
         <div className="mt-5 border-t-2 border-line pt-4">
           <h3 className="font-display text-xl font-bold">Your personal bitcoin wallet</h3>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
+            Open the wallet once. A tip stays payable for about an hour after you close it, and the money shows up the next time you open the wallet. A finished job is different: it is paid to the bitcoin address on this wallet, and that address does not expire.
+          </p>
+          {jarLeft ? <p className="mt-2 max-w-xl text-sm leading-relaxed">{jarLeft}</p> : null}
           {walletReady ? (
             <>
               <button type="button" onClick={openWallet} className="mt-2 text-sm font-semibold text-lime">

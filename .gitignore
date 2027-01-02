@@ -10,6 +10,9 @@ screenshots
 *.log
 .DS_Store
 
+# Catalog plugin art lives in Supabase Storage (see src/lib/plugin-images.ts).
+/public/plugins/
+
 # Wavelength runtime. Fetched by scripts/fetch-wave-assets.mjs at build time.
 # Uncompressed wasm is ~128MB. GitHub rejects files over 100MB.
 public/wavewalletdk/

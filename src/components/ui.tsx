@@ -3,6 +3,7 @@ import { twMerge } from "tailwind-merge";
 import type { Category, Daw, Plugin, PriceType } from "@/lib/types";
 import { CATEGORY_LABEL, DAW_LABEL, pluginLines, PRICE_LABEL } from "@/lib/types";
 import { formatFireScore } from "@/lib/ranking";
+import { resolvePluginImage } from "@/lib/plugin-images";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { proxiedAvatarPath } from "@/lib/avatar-proxy";
 import { cleanUrl } from "@/lib/makers";
@@ -73,7 +74,7 @@ export function PluginArt({
   rank?: number | null;
   className?: string;
 }) {
-  const src = useAssetSrc(plugin.image);
+  const src = useAssetSrc(resolvePluginImage(plugin.id, plugin.image));
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
   return (

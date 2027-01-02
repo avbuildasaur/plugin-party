@@ -1,3 +1,4 @@
+import { hasPluginImage, pluginImageUrl } from "./plugin-images";
 import type { Plugin } from "./types";
 
 /** Shared starter catalog. Missing rows are inserted for every signed-in account. */
@@ -110,5 +111,15 @@ function plugin(
   summary: string,
   url: string,
 ): Plugin {
-  return { id, name, maker, category, priceType, daw, image: `/plugins/${id}.jpg`, summary, url };
+  return {
+    id,
+    name,
+    maker,
+    category,
+    priceType,
+    daw,
+    image: hasPluginImage(id) ? pluginImageUrl(id) : undefined,
+    summary,
+    url,
+  };
 }

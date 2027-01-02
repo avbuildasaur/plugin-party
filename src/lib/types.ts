@@ -22,7 +22,7 @@ export interface Plugin {
   category: Category;
   priceType: PriceType;
   daw: Daw;
-  /** Public path to a sharp product image. Omitted for plugins added by hand. */
+  /** Public URL (Supabase Storage) for product art. Omitted for plugins added by hand. */
   image?: string;
   /** Four short lines: what it is good at, and what it is known for. */
   summary?: string;

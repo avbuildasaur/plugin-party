@@ -216,6 +216,30 @@ function freshBoard() {
   };
 }
 
+export function keepLocalClaim(local: BoardJob, remote: BoardJob): BoardJob {
+  const claimed = local.status === "filled" && remote.status === "open" && Boolean(local.assigneeId);
+  const sameWorker = !remote.assigneeId || local.assigneeId === remote.assigneeId;
+  const finished = Boolean(local.completed) && !remote.completed && sameWorker;
+  const received = Boolean(local.bountyReceived) && !remote.bountyReceived && local.assigneeId === remote.assigneeId;
+  if (!claimed && !finished && !received) return remote;
+  if (claimed) {
+    return {
+      ...remote,
+      status: "filled",
+      assigneeId: local.assigneeId,
+      assigneeName: local.assigneeName,
+      workerAddress: local.workerAddress ?? remote.workerAddress,
+      completed: Boolean(local.completed || remote.completed),
+      bountyReceived: Boolean(local.bountyReceived || remote.bountyReceived),
+    };
+  }
+  return {
+    ...remote,
+    completed: Boolean(local.completed || remote.completed),
+    bountyReceived: Boolean(local.bountyReceived || remote.bountyReceived),
+  };
+}
+
 function noteError(error: string | null) {
   if (!error || isTransportError(error)) return;
   useJobBoard.setState({ syncError: error });
@@ -373,11 +397,18 @@ export const useJobBoard = create<JobBoardState>()(
         const deletedIds = local.deletedIds ?? [];
         const hidden = new Set(deletedIds);
         const remoteVisible = remote.jobs.filter((job) => !job.deleted && !hidden.has(job.id));
+        const mergedRemote = remoteVisible.map((job) => {
+          const localJob = local.jobs.find((item) => item.id === job.id);
+          if (!localJob) return job;
+          const kept = keepLocalClaim(localJob, job);
+          if (kept !== job) void saveJob(kept).then(noteError);
+          return kept;
+        });
         for (const job of remote.jobs) {
           if (hidden.has(job.id) && !job.deleted) void saveJob({ ...job, deleted: true }).then(noteError);
         }
         const confirmed = new Set(remote.jobs.filter((job) => job.deleted).map((job) => job.id));
-        const remoteJobIds = new Set(remoteVisible.map((job) => job.id));
+        const remoteJobIds = new Set(mergedRemote.map((job) => job.id));
         const remoteThreadIds = new Set(remote.threads.map((thread) => thread.id));
         const remoteMessageIds = new Set(remote.messages.map((message) => message.id));
         const localJobs = local.jobs.filter((job) => isAccountId(job.posterId) && !remoteJobIds.has(job.id));
@@ -392,7 +423,7 @@ export const useJobBoard = create<JobBoardState>()(
         set({
           syncError: "",
           deletedIds: deletedIds.filter((id) => !confirmed.has(id)),
-          jobs: [...localJobs, ...remoteVisible].sort((a, b) => b.createdAt - a.createdAt),
+          jobs: [...localJobs, ...mergedRemote].sort((a, b) => b.createdAt - a.createdAt),
           threads: [...localThreads, ...remote.threads],
           messages: [...localMessages, ...remote.messages].map((message) =>
             message.audio?.src ? message : { ...message, audio: audioById.get(message.id) },

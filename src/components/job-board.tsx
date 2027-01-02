@@ -24,11 +24,144 @@ import {
 import { uploadJobZip, uploadReferenceSound, jobZipDownloadUrl, soundPublicUrl, isRealProfile } from "@/lib/remote";
 import { rememberReturn } from "@/lib/return-to";
 import { bountyPayable } from "@/lib/standing-invoice";
+import { supabase } from "@/lib/supabase";
 import { MAINNET_VTXO_CAP_SAT, ONCHAIN_MIN_SAT, estimatedJobFeeSat, isMainnetBoardingAddress, jobFeeWarning, jobPayAddress } from "@/lib/bitcoin-address";
 import { useParty } from "@/lib/store";
 import { SONG_MAX_BYTES, isAudioFile, prepareSongLink, songFileTitle } from "@/lib/song-day";
 
 type FilterId = "all" | "auto";
+
+function tokenParts(value: string): { head: string; token: string } {
+  const index = value.lastIndexOf(",");
+  if (index < 0) return { head: "", token: value };
+  return { head: value.slice(0, index + 1), token: value.slice(index + 1) };
+}
+
+function withUsername(value: string, name: string): string {
+  const head = tokenParts(value).head.replace(/\s+$/, "");
+  const joiner = head ? (head.endsWith(",") ? " " : ", ") : "";
+  return `${head}${joiner}${name}, `;
+}
+
+function UsernameListInput({
+  value,
+  onChange,
+  disabled,
+  className,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const users = useParty((state) => state.users);
+  const meId = useParty((state) => state.currentUserId);
+  const [open, setOpen] = useState(false);
+  const [remote, setRemote] = useState<Array<{ id: string; name: string }>>([]);
+  const [active, setActive] = useState(0);
+  const token = tokenParts(value).token;
+  const needle = token.trim().replace(/^@+/, "").toLowerCase();
+  const taken = useMemo(() => {
+    const head = value.slice(0, value.length - token.length);
+    return new Set(parseNames(head).map((name) => name.toLowerCase()));
+  }, [value, token]);
+  const matches = useMemo(() => {
+    const seen = new Set<string>();
+    const rows: Array<{ id: string; name: string }> = [];
+    for (const person of [...users.map((user) => ({ id: user.id, name: user.name })), ...remote]) {
+      const name = person.name.trim().replace(/^@+/, "");
+      const key = name.toLowerCase();
+      if (!name || !isRealProfile(person.id) || person.id === meId || taken.has(key) || seen.has(key)) continue;
+      if (needle && !key.includes(needle)) continue;
+      seen.add(key);
+      rows.push({ id: person.id, name });
+      if (rows.length >= 8) break;
+    }
+    return rows;
+  }, [users, remote, meId, taken, needle]);
+
+  useEffect(() => {
+    if (!open || needle.length < 2) {
+      setRemote([]);
+      return;
+    }
+    let cancel = false;
+    const timer = window.setTimeout(() => {
+      void supabase.rpc("search_profiles", { query: needle }).then(({ data }) => {
+        if (!cancel) setRemote((data ?? []) as Array<{ id: string; name: string }>);
+      });
+    }, 160);
+    return () => {
+      cancel = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, needle]);
+
+  useEffect(() => {
+    setActive(0);
+  }, [needle]);
+
+  function choose(name: string) {
+    onChange(withUsername(value, name));
+    setOpen(true);
+  }
+
+  return (
+    <div className={cn("relative", className)}>
+      <TextInput
+        value={value}
+        disabled={disabled}
+        autoComplete="off"
+        placeholder="voxedit, pitchdoc"
+        aria-label="Usernames who can accept instantly"
+        aria-expanded={open && matches.length > 0}
+        aria-autocomplete="list"
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onChange={(event) => {
+          onChange(event.target.value);
+          setOpen(true);
+        }}
+        onKeyDown={(event) => {
+          if (!open || matches.length === 0) return;
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setActive((index) => (index + 1) % matches.length);
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setActive((index) => (index - 1 + matches.length) % matches.length);
+          } else if (event.key === "Enter" && needle) {
+            event.preventDefault();
+            const pick = matches[Math.min(active, matches.length - 1)];
+            if (pick) choose(pick.name);
+          } else if (event.key === "Escape") {
+            setOpen(false);
+          }
+        }}
+      />
+      {open && !disabled && matches.length > 0 ? (
+        <ul className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto border-2 border-line bg-surface" role="listbox">
+          {matches.map((person, index) => (
+            <li key={person.id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={index === active}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  choose(person.name);
+                }}
+                className={cn("block w-full px-3 py-2 text-left text-sm font-semibold", index === active ? "bg-lime text-ink" : "hover:text-lime")}
+              >
+                {person.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 
 const fieldClass = "w-full border-2 border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted";
 
@@ -555,7 +688,6 @@ function JobDrawer({
   const listed = onAutoList(job, actor.name);
   const ownThread = threads.find((thread) => thread.workerId === actor.id);
   const [names, setNames] = useState(job.autoAcceptNames.join(", "));
-  const [auto, setAuto] = useState(job.autoAccept);
   const [claimAddress, setClaimAddress] = useState("");
   const [saved, setSaved] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -567,13 +699,12 @@ function JobDrawer({
   const allowKey = job.autoAcceptNames.join(", ");
   useEffect(() => {
     setNames(allowKey);
-    setAuto(job.autoAccept);
     setSaved(false);
     setClaimAddress("");
     setWriting(false);
     setPayNonce(0);
     title.current?.focus();
-  }, [job.id, job.autoAccept, allowKey]);
+  }, [job.id, allowKey]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -700,24 +831,19 @@ function JobDrawer({
               className="mt-4 border-2 border-line bg-bg p-3"
               onSubmit={(event) => {
                 event.preventDefault();
-                setAccess(job.id, actor, auto, parseNames(names));
+                const allow = parseNames(names);
+                setAccess(job.id, actor, allow.length > 0, allow);
                 setSaved(true);
               }}
             >
-              <label className="flex items-center gap-2 text-sm font-semibold">
-                <input type="checkbox" checked={auto} onChange={(event) => setAuto(event.target.checked)} />
-                Auto-accept these usernames
-              </label>
-              <TextInput
+              <p className="text-sm font-semibold">Auto-accept these usernames</p>
+              <UsernameListInput
                 value={names}
-                onChange={(event) => {
-                  setNames(event.target.value);
+                onChange={(next) => {
+                  setNames(next);
                   setSaved(false);
                 }}
-                placeholder="voxedit, pitchdoc"
-                aria-label="Usernames who can accept instantly"
                 className="mt-3"
-                disabled={!auto}
               />
               <p className="mt-2 text-xs text-muted">Comma separated. Names have to match exactly.</p>
               <GhostButton type="submit" className="mt-3">
@@ -736,7 +862,7 @@ function JobDrawer({
             </div>
           ) : null}
 
-          {!mine && job.status === "open" && listed ? (
+          {!mine && job.status === "open" && listed && ownThread?.status !== "accepted" ? (
             <form
               className="mt-4 border-2 border-lime bg-bg p-3"
               onSubmit={(event) => {
@@ -845,7 +971,6 @@ function PostDialog({ actor, existing, onClose }: { actor: BoardActor; existing?
   const [length, setLength] = useState(existing?.length || "");
   const [turnaround, setTurnaround] = useState(existing?.turnaround || todayISO());
   const [tags, setTags] = useState(existing?.tags.join(", ") || "");
-  const [auto, setAuto] = useState(existing?.autoAccept || false);
   const [names, setNames] = useState(existing?.autoAcceptNames.join(", ") || "");
   const [shot, setShot] = useState(existing?.image || "");
   const [shotBusy, setShotBusy] = useState(false);
@@ -898,10 +1023,6 @@ function PostDialog({ actor, existing, onClose }: { actor: BoardActor; existing?
       return;
     }
     const allow = parseNames(names);
-    if (auto && allow.length === 0) {
-      setError("Add at least one username, or turn auto-accept off.");
-      return;
-    }
     setBusy(true);
     setError("");
     let hear = existing && keepHear ? existing.hear : undefined;
@@ -937,7 +1058,7 @@ function PostDialog({ actor, existing, onClose }: { actor: BoardActor; existing?
       image: shot || undefined,
       hear,
       files,
-      autoAccept: auto,
+      autoAccept: allow.length > 0,
       autoAcceptNames: allow,
     };
     if (existing) updateJob(actor, existing.id, input);
@@ -1210,19 +1331,8 @@ function PostDialog({ actor, existing, onClose }: { actor: BoardActor; existing?
             </button>
           ) : null}
         </div>
-        <label className="mt-4 flex items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" checked={auto} onChange={(event) => setAuto(event.target.checked)} />
-          Auto-accept certain usernames
-        </label>
-        {auto ? (
-          <TextInput
-            value={names}
-            onChange={(event) => setNames(event.target.value)}
-            placeholder="voxedit, pitchdoc"
-            aria-label="Usernames who can accept instantly"
-            className="mt-2"
-          />
-        ) : null}
+        <p className="mt-4 text-sm font-semibold">Auto-accept certain usernames</p>
+        <UsernameListInput value={names} onChange={setNames} className="mt-2" />
         {error ? <p className="mt-3 text-sm text-tan">{error}</p> : null}
         <div className="mt-4 flex flex-wrap gap-2">
           <PrimaryButton type="submit" disabled={shotBusy || busy}>{busy ? "Saving…" : existing ? "Save" : "Post job"}</PrimaryButton>
@@ -1294,7 +1404,7 @@ export function JobBoard({ actor, signedIn }: { actor: BoardActor; signedIn: boo
   const selected = jobs.find((job) => job.id === selectedId) ?? null;
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h1 className="font-display text-4xl font-bold tracking-tight">Job Board</h1>

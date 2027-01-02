@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { WavelengthProvider } from "@lightninglabs/wavelength-react";
 import type { WalletEngine } from "@lightninglabs/wavelength-core";
-import { walletEngine } from "@/lib/wallet-engine";
+import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { subscribeWalletEngine, walletEngineFor } from "@/lib/wallet-engine";
 import { thisDeviceCannotRunWallet } from "@/lib/wallet-device";
 
 export const WALLET_DESKTOP_ONLY = "Sorry, wallet functionality is currently only available on desktop versions of this webpage.";
@@ -11,11 +12,17 @@ export function WalletDesktopOnly() {
 }
 
 export function WalletSlot({ children }: { children: ReactNode }) {
+  const { user, loading } = useSupabaseAuth();
   const [ready, setReady] = useState<WalletEngine | null>(null);
   const [bootError, setBootError] = useState("");
   const [phone, setPhone] = useState(false);
+  const userId = user?.id ?? "";
+
+  useEffect(() => subscribeWalletEngine(setReady), []);
 
   useEffect(() => {
+    setReady(null);
+    if (loading || !userId) return;
     if (thisDeviceCannotRunWallet()) {
       setPhone(true);
       return;
@@ -30,14 +37,24 @@ export function WalletSlot({ children }: { children: ReactNode }) {
       return;
     }
     sessionStorage.removeItem("plugin-party-isolate-reload");
-    try {
-      setReady(walletEngine());
-    } catch (error) {
-      setBootError(error instanceof Error ? error.message : "The wallet did not start.");
-    }
-  }, []);
+    let cancelled = false;
+    void walletEngineFor(userId)
+      .then((engine) => {
+        if (!cancelled) setReady(engine);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setBootError(error instanceof Error ? error.message : "The wallet did not start.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, userId]);
 
   if (phone) return <WalletDesktopOnly />;
+
+  if (loading || !userId) {
+    return <p className="text-sm text-muted">Checking which account this wallet belongs to…</p>;
+  }
 
   if (!ready) {
     const ownTab = typeof window !== "undefined" && bootError.startsWith("The wallet needs");

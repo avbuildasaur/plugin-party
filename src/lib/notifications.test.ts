@@ -33,7 +33,7 @@ test("each event reads as one line for the other person", () => {
   );
   assert.equal(
     describeNotice({ kind: "auto_accept_added", actorName: "Nova", targetId: "job-1" }).text,
-    "Nova added you to their auto-accept list.",
+    "Nova posted a job for you.",
   );
   assert.equal(describeNotice({ kind: "gas", actorName: "Nova", targetId: post }).text, "Nova gassed your note.");
   assert.equal(describeNotice({ kind: "super_fire", actorName: "Nova", targetId: post }).text, "Nova super fired your note.");

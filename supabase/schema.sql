@@ -725,7 +725,7 @@ create policy standing_invoices_insert on public.standing_invoices for insert to
     and (
       select count(*) from public.standing_invoices existing
       where existing.user_id = auth.uid() and existing.consumed = false and existing.expires_at > now()
-    ) < 3
+    ) < 6
   )
 $t13$);
 select public._tips_exec($t14$
@@ -1210,7 +1210,7 @@ create policy standing_invoices_insert on public.standing_invoices for insert to
     and (
       select count(*) from public.standing_invoices existing
       where existing.user_id = auth.uid() and existing.consumed = false and existing.expires_at > now()
-    ) < 3
+    ) < 6
   )
 $k23$);
 

@@ -185,6 +185,12 @@ export async function signInWithSolana() {
 
 export async function signOut() {
   localStorage.removeItem('plugin-party-dev-user');
+  try {
+    const { endWalletSession } = await import('./wallet-engine');
+    await endWalletSession();
+  } catch {
+    // The account still signs out if the wallet runtime is already gone.
+  }
   await supabase.auth.signOut();
-  window.location.reload();
+  window.location.assign("/feed");
 }

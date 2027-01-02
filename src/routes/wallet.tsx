@@ -1,6 +1,8 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { AccountLinks, Shell } from "@/components/shell";
+import { PayoutMethods } from "@/components/receive-tips";
+import { WalletDesktopOnly } from "@/components/wallet-slot";
 import { UsernamePay } from "@/components/username-pay";
 import { payLink } from "@/lib/payments/wallet-link";
 import { TIP_MAX_SAT, TIP_MIN_SAT } from "@/lib/standing-invoice";
@@ -37,12 +39,16 @@ async function payTarget(payerId: string, link: { requestId: string | null; jobI
 function WalletPage() {
   const { user, loading } = useSupabaseAuth();
   const [Setup, setSetup] = useState<ComponentType<{ onClose?: () => void }> | null>(null);
+  const [phone, setPhone] = useState(false);
   const [tip, setTip] = useState<PendingTip | null>(null);
   const [jobPayId, setJobPayId] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (thisDeviceCannotRunWallet()) return;
+    if (thisDeviceCannotRunWallet()) {
+      setPhone(true);
+      return;
+    }
     if (window.crossOriginIsolated) {
       sessionStorage.removeItem("plugin-party-isolate-reload");
       return;
@@ -102,7 +108,6 @@ function WalletPage() {
   return (
     <Shell>
       <div className="mx-auto max-w-xl">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">Bitcoin</p>
         <h1 className="font-display text-4xl font-bold tracking-tight">My Wallet</h1>
         <AccountLinks />
         <p className="mt-3 text-sm leading-relaxed text-muted">
@@ -130,6 +135,16 @@ function WalletPage() {
                 window.history.replaceState(null, "", url);
               }}
             />
+          ) : phone ? (
+            <div>
+              <WalletDesktopOnly />
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                You can still list how you want to be paid. Whichever method you choose, the money goes straight between you and the other person. Plugin Party does not send it, hold it, or take a cut.
+              </p>
+              <div className="mt-6">
+                <PayoutMethods userId={user.id} />
+              </div>
+            </div>
           ) : Setup ? (
             <Setup onClose={() => window.location.assign(`/profile/${user.id}`)} />
           ) : (

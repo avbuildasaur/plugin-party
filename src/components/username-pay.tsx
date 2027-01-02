@@ -327,8 +327,8 @@ function PaySession({
       {waiting ? (
         <p className="text-sm leading-relaxed text-muted">
           {jobId
-            ? "That payout isn't available right now. Nothing left your wallet. It is payable again for about an hour after they next open their wallet."
-            : `${recipientName} isn't payable for that amount right now. Nothing left your wallet. It is payable again for about an hour after they next open their wallet.`}
+            ? "Waiting for them to accept this payout. Nothing has left your wallet. If their wallet is closed, it can accept this for about an hour after they next open it."
+            : `Waiting for ${recipientName} to accept ${amountSat.toLocaleString("en-US")} sats. Nothing has left your wallet. If their wallet is closed, this amount can be accepted for about an hour after they next open it.`}
         </p>
       ) : null}
       {quote ? (

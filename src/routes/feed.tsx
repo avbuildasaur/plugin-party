@@ -126,7 +126,7 @@ function partyId(id: string): string {
   return id.startsWith("dev-") ? id.slice(4) : id;
 }
 
-function FeedPage() {
+export function ActivityFeed({ mode, userId }: { mode: "town" | "mine"; userId: string }) {
   const users = useParty((state) => state.users);
   const plugins = useParty((state) => state.plugins);
   const feed = useParty((state) => state.feed);
@@ -135,8 +135,8 @@ function FeedPage() {
   const clips = useParty((state) => state.pluginClips ?? []);
   const songDays = useParty((state) => state.songDays ?? []);
   const jobs = useJobBoard((state) => state.jobs);
-  const { loading } = useSupabaseAuth();
   const [sounds, setSounds] = useState<SoundRow[]>([]);
+  const selfId = partyId(userId);
 
   useEffect(() => {
     void Promise.resolve(useJobBoard.persist.rehydrate()).then(() => useJobBoard.getState().syncBoard());
@@ -144,18 +144,19 @@ function FeedPage() {
 
   useEffect(() => {
     let cancelled = false;
-    supabase
+    let query = supabase
       .from("sounds")
       .select("id, user_id, title, created_at, sound_plugins(plugin_id)")
       .order("created_at", { ascending: false })
-      .limit(40)
-      .then(({ data }) => {
-        if (!cancelled) setSounds(((data as SoundRow[]) ?? []).filter((row) => !isMockAccount(row.user_id)));
-      });
+      .limit(mode === "mine" ? 80 : 40);
+    if (mode === "mine" && selfId) query = query.eq("user_id", selfId);
+    void query.then(({ data }) => {
+      if (!cancelled) setSounds(((data as SoundRow[]) ?? []).filter((row) => !isMockAccount(row.user_id)));
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [mode, selfId]);
 
   const activities: Activity[] = [
     ...feed.map(
@@ -214,15 +215,17 @@ function FeedPage() {
         reason: "contributor",
       };
     }),
-    ...jobs.map(
-      (job): Activity => ({
-        kind: "job",
-        id: `job-${job.id}`,
-        timestamp: job.createdAt,
-        userId: job.posterId,
-        job,
-      }),
-    ),
+    ...jobs
+      .filter((job) => !job.deleted)
+      .map(
+        (job): Activity => ({
+          kind: "job",
+          id: `job-${job.id}`,
+          timestamp: job.createdAt,
+          userId: job.posterId,
+          job,
+        }),
+      ),
     ...songDays.map(
       (song): Activity => ({
         kind: "song",
@@ -232,23 +235,21 @@ function FeedPage() {
         song,
       }),
     ),
-  ].sort((a, b) => b.timestamp - a.timestamp);
-  const shown = activities.slice(0, 40);
+  ]
+    .filter((item) => {
+      if (!selfId) return mode === "town";
+      const mine = partyId(item.userId) === selfId;
+      return mode === "mine" ? mine : !mine;
+    })
+    .sort((a, b) => b.timestamp - a.timestamp);
+  const shown = activities.slice(0, mode === "mine" ? 80 : 40);
 
-  if (loading) return null;
+  if (shown.length === 0) {
+    return <p className="mt-8 text-sm text-muted">{mode === "mine" ? "Nothing of yours yet." : "Nothing posted yet."}</p>;
+  }
 
   return (
-    <Shell>
-      <div className="mx-auto max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">A town hall</p>
-        <h1 className="break-words font-display text-3xl font-bold tracking-tight sm:text-4xl">Feed</h1>
-        <p className="mt-2 text-sm text-muted">Find bounties, plugins, songs, and more</p>
-        <SongDayForm />
-
-        {shown.length === 0 ? (
-          <p className="mt-8 text-sm text-muted">Nothing posted yet.</p>
-        ) : (
-          <ol className="mt-6 flex flex-col gap-2">
+    <ol className="mt-6 flex flex-col gap-2">
             {shown.map((item) => {
               const actor = users.find((person) => person.id === item.userId);
               const base = actor?.name?.trim() || "Someone";
@@ -412,8 +413,21 @@ function FeedPage() {
                 </li>
               );
             })}
-          </ol>
-        )}
+    </ol>
+  );
+}
+
+function FeedPage() {
+  const { user, loading } = useSupabaseAuth();
+  if (loading) return null;
+  return (
+    <Shell>
+      <div>
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">A town hall</p>
+        <h1 className="break-words font-display text-3xl font-bold tracking-tight sm:text-4xl">Feed</h1>
+        <p className="mt-2 text-sm text-muted">Find bounties, plugins, songs, and more</p>
+        <SongDayForm />
+        <ActivityFeed mode="town" userId={user ? partyId(user.id) : ""} />
       </div>
     </Shell>
   );

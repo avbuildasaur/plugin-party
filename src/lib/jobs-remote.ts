@@ -218,6 +218,27 @@ export async function removeJob(job: BoardJob): Promise<string | null> {
 export async function saveJob(job: BoardJob): Promise<string | null> {
   if (!isAccountId(job.posterId)) return "Sign in again.";
   const row = jobRow(job);
+  const { data } = await supabase.auth.getSession();
+  const uid = data.session?.user?.id ?? "";
+  if (!uid) return "Sign in again.";
+  // Upsert is an insert first. Only the poster may insert, so a worker's accept was rejected and the next refresh put the job back to open.
+  if (uid !== job.posterId) {
+    const saved = await supabase
+      .from("jobs")
+      .update({
+        status: row.status,
+        assignee_id: row.assignee_id,
+        assignee_name: row.assignee_name,
+        worker_address: row.worker_address,
+        bounty_received: row.bounty_received,
+        brief: row.brief,
+      })
+      .eq("id", job.id)
+      .select("id");
+    if (saved.error) return reported(saved.error.message);
+    if (!saved.data?.length) return "That change didn't save. Try again.";
+    return null;
+  }
   const saved = await supabase.from("jobs").upsert(row, { onConflict: "id" });
   if (!saved.error) return null;
   return reported(saved.error.message);

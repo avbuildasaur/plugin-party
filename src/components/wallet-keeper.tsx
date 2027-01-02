@@ -44,6 +44,23 @@ async function stockJar(userId: string, receive: (req: { amountSat: number; memo
   }
 }
 
+/** A custom amount, such as a 200 sat invoice, stays payable by name the same way the jar does. */
+async function stockCustom(userId: string, receive: (req: { amountSat: number; memo?: string }) => Promise<{ invoice?: string }>, paid: ReadonlySet<string>) {
+  const now = Date.now();
+  const standard = new Set(standingSats(currentBtcUsd()));
+  const rows = await listOwnStanding();
+  const custom = [...new Set(rows.map((row) => row.amountSat))].filter((amount) => !standard.has(amount));
+  for (const amount of custom) {
+    const live = liveForAmount(rows, amount, now);
+    const spent = live?.invoice ? paid.has(live.invoice.replace(/\s+/g, "").toLowerCase()) : false;
+    if (live && !spent && live.signature) continue;
+    const drop = rows.filter((row) => row.amountSat === amount && !row.consumed).map((row) => row.id);
+    const invoice = await issued(receive, amount, "Tip");
+    if (!invoice) continue;
+    await replaceStanding(drop, { userId, amountSat: amount, invoice: invoice.invoice, expiresAtMs: invoice.expiresAtMs, signature: invoice.signature });
+  }
+}
+
 async function answerWaiting(userId: string, receive: (req: { amountSat: number; memo?: string }) => Promise<{ invoice?: string }>) {
   for (const request of await listWaitingRequests(userId)) {
     if (request.expiresAtMs <= Date.now()) continue;
@@ -79,6 +96,7 @@ export function WalletKeeper() {
             if (invoice) paid.add(invoice);
           }
           await stockJar(userId, take, paid);
+          await stockCustom(userId, take, paid);
           await answerWaiting(userId, take);
         } catch {
           // A failed answer is not stored. The next pass tries again.

@@ -179,6 +179,7 @@ body {
     -moz-osx-font-smoothing: grayscale;
     background: var(--color-bg);
     color: var(--color-fg);
+    scrollbar-gutter: stable;
   }
 
   body {

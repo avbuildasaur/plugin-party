@@ -93,7 +93,7 @@ export function describeNotice(input: {
     case "job_completed":
       return { text: `${name} marked ${job} complete.`, href: jobHref };
     case "auto_accept_added":
-      return { text: `${name} added you to their auto-accept list.`, href: jobHref };
+      return { text: `${name} posted a job for you.`, href: jobHref };
     case "gas":
       return { text: `${name} gassed your ${postWord}.`, href: postHref };
     case "super_fire":

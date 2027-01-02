@@ -12,21 +12,152 @@ import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { thisDeviceCannotRunWallet } from "@/lib/wallet-device";
 import type { PayoutKind, PayoutMethod, User } from "@/lib/types";
 
-export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean }) {
+export function PayoutMethods({ userId }: { userId: string }) {
   const person = useParty((state) => state.users.find((user) => user.id === userId));
-  const refreshFromServer = useParty((state) => state.refreshFromServer);
-  const { user, session } = useSupabaseAuth();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState<PayoutKind>("venmo");
   const [detail, setDetail] = useState("");
   const [label, setLabel] = useState("");
+  const methods = person?.payouts ?? [];
+  const enabled = Boolean(person?.tippingEnabled && person?.tipAddress);
+  const { preferred } = payTargets(person);
+
+  function writeUser(patch: Partial<User>) {
+    useParty.setState((state) => ({
+      users: state.users.map((item) => (item.id === userId ? { ...item, ...patch } : item)),
+    }));
+  }
+
+  async function persist(nextMethods: PayoutMethod[], nextPreferred: string) {
+    setBusy(true);
+    setError("");
+    const message = await savePayouts(userId, nextMethods, nextPreferred);
+    setBusy(false);
+    if (message) {
+      setError(message);
+      return;
+    }
+    writeUser({ payouts: nextMethods, preferredPayout: nextPreferred });
+  }
+
+  function addMethod() {
+    const typed = detail.trim();
+    if (!typed) {
+      setError(kind === "other" ? "Add a link, handle, or address." : "Add a handle or a profile link.");
+      return;
+    }
+    const named = kind === "other" ? label.trim() : kind === "venmo" ? "Venmo" : "Cash App";
+    if (kind === "other" && !named) {
+      setError("Name this way of getting paid.");
+      return;
+    }
+    const dest = payoutDestination(kind, typed);
+    if (!dest.href || /\/u\/$/.test(dest.href) || dest.href.endsWith("/$")) {
+      setError("That handle or link is not usable.");
+      return;
+    }
+    const id = kind === "other" ? `o${Math.random().toString(36).slice(2, 8)}` : kind;
+    const without = methods.filter((item) => item.id !== id);
+    const next = [...without, { id, kind, label: named, detail: typed }].slice(0, 6);
+    const current = person?.preferredPayout;
+    const currentStillValid = current === "bitcoin" ? enabled : Boolean(current && next.some((item) => item.id === current));
+    const preferredId = currentStillValid && current ? current : enabled ? "bitcoin" : id;
+    setDetail("");
+    setLabel("");
+    void persist(next, preferredId);
+  }
+
+  return (
+    <div>
+      <h3 className="font-display text-xl font-bold">Venmo, Cash App, Etc.</h3>
+      <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
+        Paste your Venmo, Cash App, or any other link, handle, or address. The one you list first is the QR code people see. You can change this later.
+      </p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div>
+          <FieldLabel htmlFor={`pay-kind-${userId}`}>Method</FieldLabel>
+          <select
+            id={`pay-kind-${userId}`}
+            value={kind}
+            onChange={(event) => setKind(event.target.value as PayoutKind)}
+            className="h-11 w-full border-2 border-line bg-bg px-3 text-sm text-fg"
+          >
+            <option value="venmo">Venmo</option>
+            <option value="cashapp">Cash App</option>
+            <option value="other">Something else</option>
+          </select>
+        </div>
+        {kind === "other" ? (
+          <div>
+            <FieldLabel htmlFor={`pay-label-${userId}`}>Name</FieldLabel>
+            <TextInput id={`pay-label-${userId}`} value={label} onChange={(event) => setLabel(event.target.value.slice(0, 32))} placeholder="USDC, PayPal, bank link" maxLength={32} />
+            <LimitWarning reached={label.length >= 32} message="Names stop at 32 characters." />
+          </div>
+        ) : null}
+        <div className={kind === "other" ? "sm:col-span-2" : ""}>
+          <FieldLabel htmlFor={`pay-detail-${userId}`}>{kind === "other" ? "Link, handle, or address" : "Handle or profile link"}</FieldLabel>
+          <TextInput
+            id={`pay-detail-${userId}`}
+            value={detail}
+            onChange={(event) => setDetail(event.target.value)}
+            placeholder={kind === "venmo" ? "@name or https://venmo.com/u/name" : kind === "cashapp" ? "$name or https://cash.app/$name" : "https://… or an address"}
+            maxLength={180}
+          />
+          <LimitWarning reached={detail.length >= 180} message="Handles stop at 180 characters." />
+        </div>
+      </div>
+      <PrimaryButton type="button" className="mt-3" disabled={busy} onClick={addMethod}>
+        Add method
+      </PrimaryButton>
+      {methods.length ? (
+        <ul className="mt-4 space-y-2">
+          {methods.map((method) => {
+            const shown = method.kind === "venmo" ? "Venmo" : method.kind === "cashapp" ? "Cash App" : method.label;
+            const first = preferred?.id === method.id;
+            return (
+              <li key={method.id} className="border-2 border-line bg-bg px-3 py-3">
+                <p className="text-sm font-semibold">
+                  {shown}
+                  {first ? " · preferred" : ""}
+                </p>
+                <p className="mt-1 break-all text-sm text-muted">{method.detail}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {first ? null : (
+                    <GhostButton type="button" disabled={busy} onClick={() => void persist(methods, method.id)}>
+                      Use this first
+                    </GhostButton>
+                  )}
+                  <GhostButton
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      const next = methods.filter((item) => item.id !== method.id);
+                      const nextPreferred = preferred?.id === method.id ? (enabled ? "bitcoin" : next[0]?.id || "bitcoin") : preferred?.id || "bitcoin";
+                      void persist(next, nextPreferred);
+                    }}
+                  >
+                    Remove
+                  </GhostButton>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {error ? <p className="mt-3 text-sm text-tan">{error}</p> : null}
+    </div>
+  );
+}
+
+export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean }) {
+  const person = useParty((state) => state.users.find((user) => user.id === userId));
+  const refreshFromServer = useParty((state) => state.refreshFromServer);
+  const { user, session } = useSupabaseAuth();
   const [browserWallet, setBrowserWallet] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const [jarLeft, setJarLeft] = useState("");
   const address = person?.tipAddress ?? "";
-  const enabled = Boolean(person?.tippingEnabled && address);
-  const methods = person?.payouts ?? [];
   const { preferred, others } = payTargets(person);
   const walletReady = Boolean(address) || browserWallet;
   const profileSolana = isSolanaAddress(person?.solanaAddress) ? person?.solanaAddress?.trim() ?? "" : "";
@@ -113,51 +244,6 @@ export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean })
       return;
     }
     setWalletOpen(false);
-  }
-
-  function writeUser(patch: Partial<User>) {
-    useParty.setState((state) => ({
-      users: state.users.map((item) => (item.id === userId ? { ...item, ...patch } : item)),
-    }));
-  }
-
-  async function persist(nextMethods: PayoutMethod[], nextPreferred: string) {
-    setBusy(true);
-    setError("");
-    const message = await savePayouts(userId, nextMethods, nextPreferred);
-    setBusy(false);
-    if (message) {
-      setError(message);
-      return;
-    }
-    writeUser({ payouts: nextMethods, preferredPayout: nextPreferred });
-  }
-
-  function addMethod() {
-    const typed = detail.trim();
-    if (!typed) {
-      setError(kind === "other" ? "Add a link, handle, or address." : "Add a handle or a profile link.");
-      return;
-    }
-    const named = kind === "other" ? label.trim() : kind === "venmo" ? "Venmo" : "Cash App";
-    if (kind === "other" && !named) {
-      setError("Name this way of getting paid.");
-      return;
-    }
-    const dest = payoutDestination(kind, typed);
-    if (!dest.href || /\/u\/$/.test(dest.href) || dest.href.endsWith("/$")) {
-      setError("That handle or link is not usable.");
-      return;
-    }
-    const id = kind === "other" ? `o${Math.random().toString(36).slice(2, 8)}` : kind;
-    const without = methods.filter((item) => item.id !== id);
-    const next = [...without, { id, kind, label: named, detail: typed }].slice(0, 6);
-    const current = person?.preferredPayout;
-    const currentStillValid = current === "bitcoin" ? enabled : Boolean(current && next.some((item) => item.id === current));
-    const preferredId = currentStillValid && current ? current : enabled ? "bitcoin" : id;
-    setDetail("");
-    setLabel("");
-    void persist(next, preferredId);
   }
 
   return (
@@ -256,82 +342,11 @@ export function ReceiveTips({ userId, mine }: { userId: string; mine: boolean })
             </div>
           ) : null}
 
-          <h3 className="mt-6 font-display text-xl font-bold">Venmo, Cash App, Etc.</h3>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-            Paste your Venmo, Cash App, or any other link, handle, or address. The one you list first is the QR code people see. You can change this later.
-          </p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div>
-              <FieldLabel htmlFor="pay-kind">Method</FieldLabel>
-              <select
-                id="pay-kind"
-                value={kind}
-                onChange={(event) => setKind(event.target.value as PayoutKind)}
-                className="h-11 w-full border-2 border-line bg-bg px-3 text-sm text-fg"
-              >
-                <option value="venmo">Venmo</option>
-                <option value="cashapp">Cash App</option>
-                <option value="other">Something else</option>
-              </select>
-            </div>
-            {kind === "other" ? (
-              <div>
-                <FieldLabel htmlFor="pay-label">Name</FieldLabel>
-                <TextInput id="pay-label" value={label} onChange={(event) => setLabel(event.target.value.slice(0, 32))} placeholder="USDC, PayPal, bank link" maxLength={32} />
-                <LimitWarning reached={label.length >= 32} message="Names stop at 32 characters." />
-              </div>
-            ) : null}
-            <div className={kind === "other" ? "sm:col-span-2" : ""}>
-              <FieldLabel htmlFor="pay-detail">{kind === "other" ? "Link, handle, or address" : "Handle or profile link"}</FieldLabel>
-              <TextInput
-                id="pay-detail"
-                value={detail}
-                onChange={(event) => setDetail(event.target.value)}
-                placeholder={kind === "venmo" ? "@name or https://venmo.com/u/name" : kind === "cashapp" ? "$name or https://cash.app/$name" : "https://… or an address"}
-                maxLength={180}
-              />
-              <LimitWarning reached={detail.length >= 180} message="Handles stop at 180 characters." />
-            </div>
+          <div className="mt-6">
+            <PayoutMethods userId={userId} />
           </div>
-          <PrimaryButton type="button" className="mt-3" disabled={busy} onClick={addMethod}>
-            Add method
-          </PrimaryButton>
-
-          {methods.length ? (
-            <ul className="mt-4 space-y-2">
-              {methods.map((method) => {
-                const shown = method.kind === "venmo" ? "Venmo" : method.kind === "cashapp" ? "Cash App" : method.label;
-                const first = preferred?.id === method.id;
-                return (
-                  <li key={method.id} className="border-2 border-line bg-bg px-3 py-3">
-                    <p className="text-sm font-semibold">{shown}{first ? " · preferred" : ""}</p>
-                    <p className="mt-1 break-all text-sm text-muted">{method.detail}</p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {first ? null : (
-                        <GhostButton type="button" disabled={busy} onClick={() => void persist(methods, method.id)}>
-                          Use this first
-                        </GhostButton>
-                      )}
-                      <GhostButton
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          const next = methods.filter((item) => item.id !== method.id);
-                          const nextPreferred = preferred?.id === method.id ? (enabled ? "bitcoin" : next[0]?.id || "bitcoin") : preferred?.id || "bitcoin";
-                          void persist(next, nextPreferred);
-                        }}
-                      >
-                        Remove
-                      </GhostButton>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
         </div>
       ) : null}
-      {error ? <p className="mt-3 text-sm text-tan">{error}</p> : null}
     </section>
   );
 }

@@ -232,6 +232,7 @@ function AccountLinks({ stacked = false, onNavigate }: { stacked?: boolean; onNa
     { key: "plugins", label: "My Plugins", href: "/plugins", active: pathname === "/plugins" },
     { key: "friends", label: "My Friends", href: "/friends", active: pathname.startsWith("/friends") },
     { key: "streak", label: "My Streak", href: "/streaks", active: pathname.startsWith("/streaks") },
+    { key: "activity", label: "My Activity", href: "/activity", active: pathname.startsWith("/activity") },
   ] as const;
   return (
     <nav className={cn("flex gap-2", stacked ? "flex-col" : "flex-wrap")} aria-label="Your pages">
